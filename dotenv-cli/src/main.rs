@@ -1,6 +1,11 @@
-use dotenv_linter::{Result, cli};
+use dotenv_linter::cli;
 
-fn main() -> Result<()> {
-    let code = cli::run()?;
-    std::process::exit(code);
+fn main() {
+    match cli::run() {
+        Ok(code) => std::process::exit(code),
+        Err(err) => {
+            eprintln!("Error: {err}");
+            std::process::exit(1);
+        }
+    }
 }

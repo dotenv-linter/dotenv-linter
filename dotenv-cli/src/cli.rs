@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, CommandFactory, Parser, Subcommand};
 use dotenv_analyzer::LintKind;
 use dotenv_schema::DotEnvSchema;
 
@@ -44,7 +44,7 @@ struct Cli {
 enum Command {
     /// Check .env files for errors such as duplicate keys or invalid syntax
     Check {
-        /// .env files or directories to check (one or more required)
+        /// .env files or directories to check, or '-' to read from standard input
         #[arg(
             num_args(1..),
             required = true,
@@ -115,6 +115,46 @@ struct CommonArgs {
     recursive: bool,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Input {
+    Stdin,
+    Files,
+}
+
+fn input_kind(files: &[PathBuf]) -> std::result::Result<Input, clap::Error> {
+    match files {
+        [path] if crate::stdin::is_stdin(path) => Ok(Input::Stdin),
+        paths if paths.iter().any(|path| crate::stdin::is_stdin(path)) => Err(usage_error(
+            "check",
+            "standard input ('-') must be the only path",
+        )),
+        _ => Ok(Input::Files),
+    }
+}
+
+fn ensure_no_stdin(command: &str, files: &[PathBuf]) -> std::result::Result<(), clap::Error> {
+    if files.iter().any(|path| crate::stdin::is_stdin(path)) {
+        return Err(usage_error(
+            command,
+            format!("the {command} command does not support standard input ('-')"),
+        ));
+    }
+
+    Ok(())
+}
+
+fn usage_error(command: &str, message: impl std::fmt::Display) -> clap::Error {
+    let message = message.to_string();
+    let mut app = Cli::command();
+
+    if let Some(subcommand) = app.find_subcommand_mut(command) {
+        return subcommand.error(clap::error::ErrorKind::ArgumentConflict, &message);
+    }
+
+    // Fallback to the root usage if the subcommand is unknown, instead of panicking.
+    app.error(clap::error::ErrorKind::ArgumentConflict, &message)
+}
+
 pub fn run() -> Result<i32> {
     #[cfg(windows)]
     colored::control::set_virtual_terminal(true).ok();
@@ -145,17 +185,38 @@ pub fn run() -> Result<i32> {
                 };
             }
 
-            let total_warnings = crate::check(
-                &CheckOptions {
-                    files: files.iter().collect(),
-                    ignore_checks: common.ignore_checks,
-                    exclude: common.exclude.iter().collect(),
-                    recursive: common.recursive,
-                    quiet: cli.quiet,
-                    schema: dotenv_schema,
-                },
-                &current_dir,
-            )?;
+            let input = input_kind(&files).unwrap_or_else(|err| err.exit());
+
+            if input == Input::Stdin && (!common.exclude.is_empty() || common.recursive) {
+                usage_error(
+                    "check",
+                    "--exclude and --recursive cannot be used with standard input ('-')",
+                )
+                .exit();
+            }
+
+            let total_warnings = match input {
+                Input::Stdin => {
+                    let content = crate::stdin::read()?;
+                    crate::check_stdin(
+                        &content,
+                        &common.ignore_checks,
+                        cli.quiet,
+                        dotenv_schema.as_ref(),
+                    )
+                }
+                Input::Files => crate::check(
+                    &CheckOptions {
+                        files: files.iter().collect(),
+                        ignore_checks: common.ignore_checks,
+                        exclude: common.exclude.iter().collect(),
+                        recursive: common.recursive,
+                        quiet: cli.quiet,
+                        schema: dotenv_schema,
+                    },
+                    &current_dir,
+                ),
+            };
 
             #[cfg(feature = "update-informer")]
             if !not_check_updates && !cli.quiet {
@@ -172,6 +233,8 @@ pub fn run() -> Result<i32> {
             no_backup,
             dry_run,
         } => {
+            ensure_no_stdin("fix", &files).unwrap_or_else(|err| err.exit());
+
             let unfixed_warnings = crate::fix(
                 &FixOptions {
                     files: files.iter().collect(),
@@ -189,6 +252,8 @@ pub fn run() -> Result<i32> {
             return Ok(if unfixed_warnings == 0 { 0 } else { 1 });
         }
         Command::Diff { files } => {
+            ensure_no_stdin("diff", &files).unwrap_or_else(|err| err.exit());
+
             let total_warnings = crate::diff(
                 &DiffOptions {
                     files: files.iter().collect(),
@@ -214,5 +279,44 @@ mod tests {
     fn verify_cli() {
         use clap::CommandFactory;
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn usage_error_falls_back_to_root_for_unknown_command() {
+        let err = usage_error("unknown", "boom");
+
+        assert_eq!(err.kind(), clap::error::ErrorKind::ArgumentConflict);
+    }
+
+    #[test]
+    fn input_kind_from_stdin() {
+        assert_eq!(
+            input_kind(&[PathBuf::from("-")]).expect("stdin input kind"),
+            Input::Stdin
+        );
+    }
+
+    #[test]
+    fn input_kind_from_files() {
+        assert_eq!(
+            input_kind(&[PathBuf::from(".env")]).expect("files input kind"),
+            Input::Files
+        );
+    }
+
+    #[test]
+    fn input_kind_rejects_stdin_with_other_paths() {
+        let err = input_kind(&[PathBuf::from("-"), PathBuf::from(".env")])
+            .expect_err("stdin mixed with files must be rejected");
+
+        assert_eq!(err.kind(), clap::error::ErrorKind::ArgumentConflict);
+    }
+
+    #[test]
+    fn input_kind_rejects_duplicated_stdin() {
+        let err = input_kind(&[PathBuf::from("-"), PathBuf::from("-")])
+            .expect_err("duplicated stdin must be rejected");
+
+        assert_eq!(err.kind(), clap::error::ErrorKind::ArgumentConflict);
     }
 }

@@ -10,3 +10,6 @@ license.workspace = true
 readme = "README.md"
 repository.workspace = true
 description = "Common crate for dotenv-linter crates"
+
+[lints]
+workspace = true

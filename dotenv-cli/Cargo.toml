@@ -58,3 +58,6 @@ harness = false
 [[bench]]
 name = "diff"
 harness = false
+
+[lints]
+workspace = true

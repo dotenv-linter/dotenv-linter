@@ -23,6 +23,9 @@ clap = { version = "4.5", features = ["cargo", "env", "derive"] }
 dunce = "1.0"
 tempfile = "3.23"
 
+[workspace.lints.clippy]
+unwrap_used = "deny"
+
 [profile.release]
 opt-level = 'z' # Optimize for size
 lto = true
