@@ -113,6 +113,25 @@ mod tests {
     }
 
     #[test]
+    fn failing_with_existing_underscores_run() {
+        check_test(
+            &mut IncorrectDelimiterChecker::default(),
+            [(
+                "RAILS_-ENV=development",
+                Some("The RAILS_-ENV key has incorrect delimiter"),
+            )],
+        );
+    }
+
+    #[test]
+    fn working_with_existing_underscores_run() {
+        check_test(
+            &mut IncorrectDelimiterChecker::default(),
+            [("RAILS__ENV=development", None)],
+        );
+    }
+
+    #[test]
     fn failing_with_whitespace_run() {
         check_test(
             &mut IncorrectDelimiterChecker::default(),
