@@ -70,4 +70,13 @@ mod tests {
         assert_eq!(Some(1), fixer.fix_warnings(&warning_lines, &mut lines));
         assert_eq!("RAILS_ENV=development", lines[0].raw_string);
     }
+
+    #[test]
+    fn fix_line_with_existing_underscores_test() {
+        let fixer = IncorrectDelimiterFixer::default();
+        let mut line = line_entry(1, 1, "RAILS_-ENV=development");
+
+        assert_eq!(Some(()), fixer.fix_line(&mut line));
+        assert_eq!("RAILS__ENV=development", line.raw_string);
+    }
 }
