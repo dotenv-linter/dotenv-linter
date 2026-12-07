@@ -19,3 +19,6 @@ dotenv-core = { version = "0.1", path = "../dotenv-core" }
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[lints]
+workspace = true
