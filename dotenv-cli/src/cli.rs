@@ -38,6 +38,10 @@ struct Cli {
     /// Display only critical results, suppressing extra details
     #[arg(short, long, global = true)]
     quiet: bool,
+
+    /// Path to the config file
+    #[arg(long, global = true, value_name = "PATH")]
+    config: Option<PathBuf>,
 }
 
 #[derive(Subcommand)]
@@ -161,6 +165,7 @@ pub fn run() -> Result<i32> {
 
     let cli = Cli::parse();
     let current_dir = std::env::current_dir()?;
+    let _config = crate::config::load(cli.config.as_deref(), &current_dir)?;
 
     if cli.plain {
         colored::control::set_override(false);
