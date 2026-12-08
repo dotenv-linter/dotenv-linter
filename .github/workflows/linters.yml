@@ -9,7 +9,7 @@ jobs:
       - uses: reviewdog/action-misspell@v1
         with:
           locale: "US"
-          fail_on_error: true
+          fail_level: error
           reporter: github-pr-review
 
   yamllint:
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: reviewdog/action-yamllint@v1
         with:
-          fail_on_error: true
+          fail_level: error
           reporter: github-pr-review
           yamllint_flags: '-d "{extends: default, rules: {truthy: disable}}" .'
 
@@ -29,7 +29,7 @@ jobs:
       - uses: reviewdog/action-shellcheck@v1
         with:
           exclude: "./.git/*"
-          fail_on_error: true
+          fail_level: error
           reporter: github-pr-review
 
   prlint:
@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: reviewdog/action-hadolint@v1
         with:
-          fail_on_error: true
+          fail_level: error
           reporter: github-pr-review
 
   links:
