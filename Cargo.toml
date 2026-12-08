@@ -27,7 +27,7 @@ tempfile = "3.23"
 unwrap_used = "deny"
 
 [profile.release]
-opt-level = 'z' # Optimize for size
+opt-level = "z" # Optimize for size
 lto = true
 codegen-units = 1
-panic = 'abort'
+panic = "abort"
