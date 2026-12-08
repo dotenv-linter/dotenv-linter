@@ -1,6 +1,6 @@
 use std::{collections::HashSet, path::PathBuf};
 
-use dotenv_analyzer::{LintKind, Warning};
+use dotenv_analyzer::{LintKind, Settings, Warning};
 use dotenv_core::LineEntry;
 use dotenv_finder::FileEntry;
 use dotenv_schema::DotEnvSchema;
@@ -30,6 +30,14 @@ pub struct CheckOptions<'a> {
 }
 
 pub fn check(opts: &CheckOptions, current_dir: &PathBuf) -> usize {
+    check_with_settings(opts, current_dir, &Settings::default())
+}
+
+pub(crate) fn check_with_settings(
+    opts: &CheckOptions,
+    current_dir: &PathBuf,
+    settings: &Settings<'_>,
+) -> usize {
     let files = dotenv_finder::FinderBuilder::new(current_dir)
         .with_paths(&opts.files)
         .exclude(&opts.exclude)
@@ -39,7 +47,13 @@ pub fn check(opts: &CheckOptions, current_dir: &PathBuf) -> usize {
         .into_iter()
         .collect();
 
-    check_files(files, &opts.ignore_checks, opts.quiet, opts.schema.as_ref())
+    check_files(
+        files,
+        &opts.ignore_checks,
+        opts.quiet,
+        opts.schema.as_ref(),
+        settings,
+    )
 }
 
 pub(crate) fn check_stdin(
@@ -47,6 +61,7 @@ pub(crate) fn check_stdin(
     ignore_checks: &[LintKind],
     quiet: bool,
     schema: Option<&DotEnvSchema>,
+    settings: &Settings<'_>,
 ) -> usize {
     let lines = dotenv_finder::parse(content);
     let file = FileEntry {
@@ -55,7 +70,7 @@ pub(crate) fn check_stdin(
         total_lines: lines.len(),
     };
 
-    check_files(vec![(file, lines)], ignore_checks, quiet, schema)
+    check_files(vec![(file, lines)], ignore_checks, quiet, schema, settings)
 }
 
 fn check_files(
@@ -63,6 +78,7 @@ fn check_files(
     ignore_checks: &[LintKind],
     quiet: bool,
     schema: Option<&DotEnvSchema>,
+    settings: &Settings<'_>,
 ) -> usize {
     let output = CheckOutput::new(quiet);
 
@@ -79,7 +95,8 @@ fn check_files(
         .fold(0, |acc, (index, (fe, lines))| {
             output.print_processing_info(&fe);
 
-            let warnings = dotenv_analyzer::check(&lines, ignore_checks, schema);
+            let warnings =
+                dotenv_analyzer::check_with_settings(&lines, ignore_checks, schema, settings);
             output.print_warnings(&fe, &warnings, index);
             acc + warnings.len()
         });
@@ -99,6 +116,14 @@ pub struct FixOptions<'a> {
 }
 
 pub fn fix(opts: &FixOptions, current_dir: &PathBuf) -> Result<usize> {
+    fix_with_settings(opts, current_dir, &Settings::default())
+}
+
+pub(crate) fn fix_with_settings(
+    opts: &FixOptions,
+    current_dir: &PathBuf,
+    settings: &Settings<'_>,
+) -> Result<usize> {
     let files = dotenv_finder::FinderBuilder::new(current_dir)
         .with_paths(&opts.files)
         .exclude(&opts.exclude)
@@ -120,7 +145,7 @@ pub fn fix(opts: &FixOptions, current_dir: &PathBuf) -> Result<usize> {
     for (index, (fe, mut lines)) in files.into_iter().enumerate() {
         output.print_processing_info(&fe);
 
-        let fixed = fix_lines(fe, &mut lines, &opts.ignore_checks);
+        let fixed = fix_lines(fe, &mut lines, &opts.ignore_checks, settings);
         if fixed.warnings.is_empty() {
             continue;
         }
@@ -156,7 +181,12 @@ pub fn fix(opts: &FixOptions, current_dir: &PathBuf) -> Result<usize> {
 ///
 /// The fixed content is written to STDOUT so the command can be used as a
 /// filter, while diagnostics are written to STDERR.
-pub(crate) fn fix_stdin(content: &str, ignore_checks: &[LintKind], quiet: bool) -> usize {
+pub(crate) fn fix_stdin(
+    content: &str,
+    ignore_checks: &[LintKind],
+    quiet: bool,
+    settings: &Settings<'_>,
+) -> usize {
     let mut lines = dotenv_finder::parse(content);
     let file = FileEntry {
         path: PathBuf::from(crate::stdin::STDIN_DISPLAY_NAME),
@@ -167,7 +197,7 @@ pub(crate) fn fix_stdin(content: &str, ignore_checks: &[LintKind], quiet: bool) 
     let output = FixOutput::stderr(quiet).files_count(1);
     output.print_processing_info(&file);
 
-    let fixed = fix_lines(file, &mut lines, ignore_checks);
+    let fixed = fix_lines(file, &mut lines, ignore_checks, settings);
 
     if !fixed.remaining.is_empty() {
         output.print_not_all_warnings_fixed();
@@ -190,12 +220,17 @@ struct FixedFile {
     changed: bool,
 }
 
-fn fix_lines(file: FileEntry, lines: &mut Vec<LineEntry>, ignore_checks: &[LintKind]) -> FixedFile {
-    let warnings = dotenv_analyzer::check(lines, ignore_checks, None);
+fn fix_lines(
+    file: FileEntry,
+    lines: &mut Vec<LineEntry>,
+    ignore_checks: &[LintKind],
+    settings: &Settings<'_>,
+) -> FixedFile {
+    let warnings = dotenv_analyzer::check_with_settings(lines, ignore_checks, None, settings);
     let original_content = file_content(lines);
 
     if !warnings.is_empty() {
-        let _ = dotenv_analyzer::fix(&warnings, lines, ignore_checks);
+        let _ = dotenv_analyzer::fix_with_settings(&warnings, lines, ignore_checks, settings);
     }
 
     let content = file_content(lines);
@@ -206,7 +241,12 @@ fn fix_lines(file: FileEntry, lines: &mut Vec<LineEntry>, ignore_checks: &[LintK
     let remaining = if warnings.is_empty() {
         Vec::new()
     } else if changed {
-        dotenv_analyzer::check(&dotenv_finder::parse(&content), ignore_checks, None)
+        dotenv_analyzer::check_with_settings(
+            &dotenv_finder::parse(&content),
+            ignore_checks,
+            None,
+            settings,
+        )
     } else {
         // Nothing is going to be written, so the file keeps its warnings.
         warnings.clone()

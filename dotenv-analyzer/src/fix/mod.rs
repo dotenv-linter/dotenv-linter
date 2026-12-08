@@ -1,6 +1,6 @@
 use dotenv_core::LineEntry;
 
-use crate::{LintKind, Warning};
+use crate::{LintKind, Settings, Warning};
 
 mod duplicated_key;
 mod ending_blank_line;
@@ -43,7 +43,7 @@ trait Fix {
 }
 
 // Fix order matters
-fn fixlist() -> Vec<Box<dyn Fix>> {
+fn fixlist<'a>(extra_chars: &'a [char]) -> Vec<Box<dyn Fix + 'a>> {
     vec![
         // At first we run the fixers that handle a single line entry (they use default
         // implementation of the fix_warnings() function)
@@ -54,7 +54,9 @@ fn fixlist() -> Vec<Box<dyn Fix>> {
         Box::<leading_character::LeadingCharacterFixer>::default(),
         Box::<value_without_quotes::ValueWithoutQuotesFixer>::default(),
         Box::<quote_character::QuoteCharacterFixer>::default(),
-        Box::<incorrect_delimiter::IncorrectDelimiterFixer>::default(),
+        Box::new(incorrect_delimiter::IncorrectDelimiterFixer::new(
+            extra_chars,
+        )),
         Box::<extra_blank_line::ExtraBlankLineFixer>::default(),
         Box::<substitution_key::SubstitutionKeyFixer>::default(),
         // Then we should run the fixers that handle the line entry collection at whole
@@ -65,10 +67,19 @@ fn fixlist() -> Vec<Box<dyn Fix>> {
 }
 
 pub fn fix(warnings: &[Warning], lines: &mut Vec<LineEntry>, skip_checks: &[LintKind]) -> usize {
+    fix_with_settings(warnings, lines, skip_checks, &Settings::default())
+}
+
+pub fn fix_with_settings(
+    warnings: &[Warning],
+    lines: &mut Vec<LineEntry>,
+    skip_checks: &[LintKind],
+    settings: &Settings<'_>,
+) -> usize {
     if warnings.is_empty() {
         return 0;
     }
-    let mut fixes = fixlist();
+    let mut fixes = fixlist(settings.incorrect_delimiter_extra_chars);
 
     // Skip fixes for checks in --skip argument (globally)
     fixes.retain(|f| !skip_checks.contains(&f.name()));

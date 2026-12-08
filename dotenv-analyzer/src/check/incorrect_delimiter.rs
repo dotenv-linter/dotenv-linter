@@ -5,9 +5,17 @@ use crate::{LintKind, Warning, remove_invalid_leading_chars};
 
 pub(crate) struct IncorrectDelimiterChecker<'a> {
     template: &'a str,
+    extra_chars: &'a [char],
 }
 
-impl IncorrectDelimiterChecker<'_> {
+impl<'a> IncorrectDelimiterChecker<'a> {
+    pub(crate) fn new(extra_chars: &'a [char]) -> Self {
+        Self {
+            template: "The {} key has incorrect delimiter",
+            extra_chars,
+        }
+    }
+
     fn message(&self, key: &str) -> String {
         self.template.replace("{}", key)
     }
@@ -15,9 +23,7 @@ impl IncorrectDelimiterChecker<'_> {
 
 impl Default for IncorrectDelimiterChecker<'_> {
     fn default() -> Self {
-        Self {
-            template: "The {} key has incorrect delimiter",
-        }
+        Self::new(&[])
     }
 }
 
@@ -32,7 +38,7 @@ impl Check for IncorrectDelimiterChecker<'_> {
         if cleaned_key
             .trim()
             .chars()
-            .any(|c| !c.is_alphanumeric() && c != '_')
+            .any(|c| !c.is_alphanumeric() && c != '_' && !self.extra_chars.contains(&c))
         {
             return Some(Warning::new(line.number, self.name(), self.message(key)));
         }
@@ -108,6 +114,36 @@ mod tests {
             [(
                 "FOO-BAR=FOOBAR",
                 Some("The FOO-BAR key has incorrect delimiter"),
+            )],
+        );
+    }
+
+    #[test]
+    fn failing_run_with_dot_by_default() {
+        check_test(
+            &mut IncorrectDelimiterChecker::default(),
+            [(
+                "FOO.BAR=FOOBAR",
+                Some("The FOO.BAR key has incorrect delimiter"),
+            )],
+        );
+    }
+
+    #[test]
+    fn working_with_extra_chars_run() {
+        check_test(
+            &mut IncorrectDelimiterChecker::new(&['.']),
+            [("FOO.BAR=FOOBAR", None)],
+        );
+    }
+
+    #[test]
+    fn failing_with_extra_chars_run() {
+        check_test(
+            &mut IncorrectDelimiterChecker::new(&['.']),
+            [(
+                "FOO.BAR-BAZ=FOOBAR",
+                Some("The FOO.BAR-BAZ key has incorrect delimiter"),
             )],
         );
     }

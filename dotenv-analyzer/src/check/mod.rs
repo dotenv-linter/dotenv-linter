@@ -1,7 +1,7 @@
 use dotenv_core::LineEntry;
 use dotenv_schema::DotEnvSchema;
 
-use crate::{Comment, LintKind, Warning};
+use crate::{Comment, LintKind, Settings, Warning};
 
 mod duplicated_key;
 mod ending_blank_line;
@@ -32,12 +32,17 @@ pub trait Check {
 }
 
 // Checklist for checks which needs to know of only a single line
-fn checklist<'a>(schema: Option<&'a DotEnvSchema>) -> Vec<Box<dyn Check + 'a>> {
+fn checklist<'a>(
+    schema: Option<&'a DotEnvSchema>,
+    extra_chars: &'a [char],
+) -> Vec<Box<dyn Check + 'a>> {
     vec![
         Box::<duplicated_key::DuplicatedKeyChecker>::default(),
         Box::<ending_blank_line::EndingBlankLineChecker>::default(),
         Box::<extra_blank_line::ExtraBlankLineChecker>::default(),
-        Box::<incorrect_delimiter::IncorrectDelimiterChecker>::default(),
+        Box::new(incorrect_delimiter::IncorrectDelimiterChecker::new(
+            extra_chars,
+        )),
         Box::<invisible_character::InvisibleCharacterChecker>::default(),
         Box::<key_without_value::KeyWithoutValueChecker>::default(),
         Box::<leading_character::LeadingCharacterChecker>::default(),
@@ -57,7 +62,16 @@ pub fn check(
     skip_checks: &[LintKind],
     schema: Option<&DotEnvSchema>,
 ) -> Vec<Warning> {
-    let mut checks = checklist(schema);
+    check_with_settings(lines, skip_checks, schema, &Settings::default())
+}
+
+pub fn check_with_settings(
+    lines: &[LineEntry],
+    skip_checks: &[LintKind],
+    schema: Option<&DotEnvSchema>,
+    settings: &Settings<'_>,
+) -> Vec<Warning> {
+    let mut checks = checklist(schema, settings.incorrect_delimiter_extra_chars);
 
     // Skip checks with the --skip argument (globally)
     checks.retain(|c| !skip_checks.contains(&c.name()));

@@ -2,12 +2,14 @@ mod check;
 mod comment;
 mod fix;
 mod lint_kind;
+mod settings;
 mod warning;
 
-pub use check::check;
+pub use check::{check, check_with_settings};
 pub(crate) use comment::Comment;
-pub use fix::fix;
+pub use fix::{fix, fix_with_settings};
 pub use lint_kind::LintKind;
+pub use settings::Settings;
 pub use warning::Warning;
 
 const LF: &str = "\n";

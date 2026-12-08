@@ -3,10 +3,23 @@ use dotenv_core::LineEntry;
 use super::Fix;
 use crate::{LintKind, remove_invalid_leading_chars};
 
-#[derive(Default)]
-pub(crate) struct IncorrectDelimiterFixer {}
+pub(crate) struct IncorrectDelimiterFixer<'a> {
+    extra_chars: &'a [char],
+}
 
-impl Fix for IncorrectDelimiterFixer {
+impl<'a> IncorrectDelimiterFixer<'a> {
+    pub(crate) fn new(extra_chars: &'a [char]) -> Self {
+        Self { extra_chars }
+    }
+}
+
+impl Default for IncorrectDelimiterFixer<'_> {
+    fn default() -> Self {
+        Self::new(&[])
+    }
+}
+
+impl Fix for IncorrectDelimiterFixer<'_> {
     fn name(&self) -> LintKind {
         LintKind::IncorrectDelimiter
     }
@@ -17,7 +30,10 @@ impl Fix for IncorrectDelimiterFixer {
         let cleaned_key = remove_invalid_leading_chars(key);
         let start_idx = key.len() - cleaned_key.len();
 
-        let cleaned_key = key[start_idx..].replace(|c: char| !c.is_alphanumeric(), "_");
+        let cleaned_key = key[start_idx..].replace(
+            |c: char| !c.is_alphanumeric() && !self.extra_chars.contains(&c),
+            "_",
+        );
 
         line.raw_string = format!("{}{}={}", &key[..start_idx], cleaned_key, line.get_value()?);
 
@@ -78,5 +94,14 @@ mod tests {
 
         assert_eq!(Some(()), fixer.fix_line(&mut line));
         assert_eq!("RAILS__ENV=development", line.raw_string);
+    }
+
+    #[test]
+    fn fix_line_with_extra_chars_test() {
+        let fixer = IncorrectDelimiterFixer::new(&['.']);
+        let mut line = line_entry(1, 1, "FOO.BAR-BAZ=development");
+
+        assert_eq!(Some(()), fixer.fix_line(&mut line));
+        assert_eq!("FOO.BAR_BAZ=development", line.raw_string);
     }
 }

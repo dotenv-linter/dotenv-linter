@@ -1,6 +1,8 @@
 use crate::common::*;
 
 const VALID_CONFIG: &str = "version = 1\n";
+const EXTRA_CHARS_CONFIG: &str =
+    "version = 1\n\n[checks.incorrect-delimiter]\nextra-chars = [\".\"]\n";
 
 #[test]
 fn accepts_valid_config() {
@@ -69,4 +71,44 @@ fn rejects_missing_explicit_config() {
     let stderr = String::from_utf8_lossy(&assert.get_output().stderr);
 
     assert!(stderr.contains("failed to read"), "{stderr}");
+}
+
+#[test]
+fn allows_extra_delimiter_chars() {
+    let testdir = TestDir::new();
+    testdir.create_testfile("dotenv-linter.toml", EXTRA_CHARS_CONFIG);
+    let testfile = testdir.create_testfile(
+        ".env",
+        "LOGGING__CONSOLE__LOGLEVEL__MICROSOFT.HOSTING.LIFETIME=Warning\n",
+    );
+    let args = &["check", testfile.as_str()];
+
+    let expected_output = check_output(&[(".env", &[])]);
+
+    testdir.test_command_success_with_args(with_default_args(args), expected_output);
+}
+
+#[test]
+fn keeps_extra_delimiter_chars_while_fixing() {
+    let testdir = TestDir::new();
+    testdir.create_testfile("dotenv-linter.toml", EXTRA_CHARS_CONFIG);
+    let testfile = testdir.create_testfile(
+        ".env",
+        "LOGGING__CONSOLE__LOGLEVEL__MICROSOFT.HOSTING-LIFETIME=Warning\n",
+    );
+    let expected_output = fix_output(&[(
+        ".env",
+        &[
+            ".env:1 IncorrectDelimiter: The LOGGING__CONSOLE__LOGLEVEL__MICROSOFT.HOSTING-LIFETIME key has incorrect delimiter",
+        ],
+    )]);
+
+    testdir.test_command_fix_success(expected_output);
+
+    assert_eq!(
+        testfile.contents().as_str(),
+        "LOGGING__CONSOLE__LOGLEVEL__MICROSOFT.HOSTING_LIFETIME=Warning\n"
+    );
+
+    testdir.close();
 }
