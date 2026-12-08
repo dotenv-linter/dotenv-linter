@@ -1,0 +1,155 @@
+use std::{fs, path::Path};
+
+use serde::Deserialize;
+
+use crate::Result;
+
+const FILE_NAME: &str = "dotenv-linter.toml";
+const SUPPORTED_VERSION: u8 = 1;
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    version: u8,
+}
+
+/// Loads and validates the config.
+///
+/// Without an explicit path, `dotenv-linter.toml` is read from `current_dir`
+/// only. A missing default config is not an error and returns `None`.
+pub fn load(path: Option<&Path>, current_dir: &Path) -> Result<Option<Config>> {
+    let path = match path {
+        Some(path) => path.to_path_buf(),
+        None => {
+            let path = current_dir.join(FILE_NAME);
+            if !path.is_file() {
+                return Ok(None);
+            }
+            path
+        }
+    };
+
+    load_file(&path).map(Some)
+}
+
+fn load_file(path: &Path) -> Result<Config> {
+    let content = fs::read_to_string(path)
+        .map_err(|err| format!("failed to read {}: {err}", path.display()))?;
+
+    let config: Config = toml::from_str(&content)
+        .map_err(|err| format!("invalid config {}: {err}", path.display()))?;
+
+    match config.version {
+        SUPPORTED_VERSION => Ok(config),
+        version => Err(format!(
+            "unsupported config version {version} in {} (this build supports version {SUPPORTED_VERSION})",
+            path.display()
+        )
+        .into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use tempfile::tempdir;
+
+    use super::*;
+
+    fn write_config(dir: &Path, content: &str) -> std::path::PathBuf {
+        let path = dir.join(FILE_NAME);
+        fs::write(&path, content).expect("write config");
+        path
+    }
+
+    #[test]
+    fn no_config_is_ok() {
+        let dir = tempdir().expect("create tempdir");
+
+        let config = load(None, dir.path()).expect("missing config must be allowed");
+
+        assert!(config.is_none());
+    }
+
+    #[test]
+    fn loads_supported_version() {
+        let dir = tempdir().expect("create tempdir");
+        write_config(dir.path(), "version = 1\n");
+
+        let config = load(None, dir.path())
+            .expect("valid config must be allowed")
+            .expect("config must be present");
+
+        assert_eq!(config.version, SUPPORTED_VERSION);
+    }
+
+    #[test]
+    fn does_not_search_parent_directories() {
+        let dir = tempdir().expect("create tempdir");
+        let nested = dir.path().join("nested");
+        fs::create_dir(&nested).expect("create nested dir");
+        write_config(dir.path(), "version = 2\n");
+
+        let config = load(None, &nested).expect("parent config must be ignored");
+
+        assert!(config.is_none());
+    }
+
+    #[test]
+    fn loads_explicit_config() {
+        let dir = tempdir().expect("create tempdir");
+        let nested = dir.path().join("nested");
+        fs::create_dir(&nested).expect("create nested dir");
+        let config_path = write_config(dir.path(), "version = 1\n");
+
+        let config = load(Some(&config_path), &nested)
+            .expect("explicit config must be loaded")
+            .expect("config must be present");
+
+        assert_eq!(config.version, SUPPORTED_VERSION);
+    }
+
+    #[test]
+    fn missing_explicit_config_fails() {
+        let dir = tempdir().expect("create tempdir");
+        let missing = dir.path().join("missing.toml");
+
+        let err = load(Some(&missing), dir.path()).expect_err("missing config must fail");
+
+        assert!(err.to_string().contains("failed to read"), "{err}");
+    }
+
+    #[test]
+    fn rejects_missing_version() {
+        let dir = tempdir().expect("create tempdir");
+        write_config(dir.path(), "");
+
+        let err = load(None, dir.path()).expect_err("missing version must fail");
+
+        assert!(err.to_string().contains("version"), "{err}");
+    }
+
+    #[test]
+    fn rejects_unsupported_version() {
+        let dir = tempdir().expect("create tempdir");
+        write_config(dir.path(), "version = 2\n");
+
+        let err = load(None, dir.path()).expect_err("unsupported version must fail");
+
+        assert!(
+            err.to_string().contains("unsupported config version 2"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn rejects_unknown_field() {
+        let dir = tempdir().expect("create tempdir");
+        write_config(dir.path(), "version = 1\nunknown = true\n");
+
+        let err = load(None, dir.path()).expect_err("unknown field must fail");
+
+        assert!(err.to_string().contains("unknown"), "{err}");
+    }
+}

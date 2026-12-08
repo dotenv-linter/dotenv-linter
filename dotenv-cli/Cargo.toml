@@ -34,6 +34,8 @@ dotenv-analyzer = { version = "0.1", path = "../dotenv-analyzer", features = ["c
 dotenv-core = { version = "0.1", path = "../dotenv-core" }
 dotenv-finder = { version = "0.1", path = "../dotenv-finder" }
 dotenv-schema = { version = "0.1", path = "../dotenv-schema", features = ["clap"] }
+serde = { version = "1", features = ["derive"] }
+toml = { version = "1.2", default-features = false, features = ["parse", "serde"] }
 
 [dependencies.update-informer]
 version = "1.3"

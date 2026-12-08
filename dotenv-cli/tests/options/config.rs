@@ -1,0 +1,72 @@
+use crate::common::*;
+
+const VALID_CONFIG: &str = "version = 1\n";
+
+#[test]
+fn accepts_valid_config() {
+    let testdir = TestDir::new();
+    testdir.create_testfile("dotenv-linter.toml", VALID_CONFIG);
+    let testfile = testdir.create_testfile(".env", "FOO=BAR\n");
+    let args = &["check", testfile.as_str()];
+
+    let expected_output = check_output(&[(".env", &[])]);
+
+    testdir.test_command_success_with_args(with_default_args(args), expected_output);
+}
+
+#[test]
+fn rejects_unsupported_version() {
+    let testdir = TestDir::new();
+    testdir.create_testfile("dotenv-linter.toml", "version = 2\n");
+    let testfile = testdir.create_testfile(".env", "FOO=BAR\n");
+    let args = ["check", testfile.as_str()];
+    let args = with_default_args(&args);
+
+    let assert = testdir.test_command_with_stdin(args, "").failure().code(1);
+    let stderr = String::from_utf8_lossy(&assert.get_output().stderr);
+
+    assert!(stderr.contains("unsupported config version 2"), "{stderr}");
+}
+
+#[test]
+fn ignores_config_from_parent_directory() {
+    let parent = TestDir::new();
+    parent.create_testfile("dotenv-linter.toml", "version = 2\n");
+    let testdir = parent.subdir();
+    let testfile = testdir.create_testfile(".env", "FOO=BAR\n");
+    let args = &["check", testfile.as_str()];
+
+    let expected_output = check_output(&[(".env", &[])]);
+
+    testdir.test_command_success_with_args(with_default_args(args), expected_output);
+}
+
+#[test]
+fn uses_explicit_config() {
+    let config_dir = TestDir::new();
+    let config = config_dir.create_testfile("custom.toml", "version = 2\n");
+    let testdir = TestDir::new();
+    let testfile = testdir.create_testfile(".env", "FOO=BAR\n");
+    let args = ["check", testfile.as_str(), "--config", config.as_str()];
+    let args = with_default_args(&args);
+
+    let assert = testdir.test_command_with_stdin(args, "").failure().code(1);
+    let stderr = String::from_utf8_lossy(&assert.get_output().stderr);
+
+    assert!(stderr.contains("unsupported config version 2"), "{stderr}");
+    config_dir.close();
+}
+
+#[test]
+fn rejects_missing_explicit_config() {
+    let testdir = TestDir::new();
+    let testfile = testdir.create_testfile(".env", "FOO=BAR\n");
+    let missing = format!("{}/missing.toml", testdir.as_str());
+    let args = ["check", testfile.as_str(), "--config", missing.as_str()];
+    let args = with_default_args(&args);
+
+    let assert = testdir.test_command_with_stdin(args, "").failure().code(1);
+    let stderr = String::from_utf8_lossy(&assert.get_output().stderr);
+
+    assert!(stderr.contains("failed to read"), "{stderr}");
+}

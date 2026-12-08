@@ -14,6 +14,7 @@ mod fs_utils;
 mod stdin;
 
 pub mod cli;
+mod config;
 mod diff;
 mod output;
 
