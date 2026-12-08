@@ -1,26 +1,63 @@
 #!/usr/bin/env bash
 
-if [ -z "$1" ]; then
+set -euo pipefail
+
+usage() {
+    echo "Usage: ./release.sh v4.1.0"
+}
+
+if [ -z "${1:-}" ]; then
     echo "Please provide a tag..."
-    echo "Usage: ./release.sh v0.1.0"
-    exit
+    usage
+    exit 1
 fi
 
-# shellcheck disable=SC2001
-branch_name=$(echo "${1}" | sed 's/\.//g')
-git checkout -b "release-${branch_name}"
+tag="$1"
+if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "Invalid tag '$tag': tag must be 'v' followed by a valid semantic version, like 'v4.1.0'"
+    exit 1
+fi
 
-# Update the version
+# Untracked files (local .env, notes, ...) are fine, modified tracked files are not.
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo "The working tree is not clean. Commit or stash your changes first."
+    exit 1
+fi
+
+if ! command -v git-cliff > /dev/null 2>&1; then
+    echo "'git-cliff' is required: https://git-cliff.org/docs/installation"
+    exit 1
+fi
+
+version="${tag#v}"
+branch_name="release-${version//./}"
+
+git switch -c "$branch_name"
+
 msg="# managed by release.sh"
-sed -i '' "s/^version = .* $msg$/version = \"${1#v}\" $msg/" dotenv-cli/Cargo.toml
+cargo_toml="dotenv-cli/Cargo.toml"
+tmp_file="$(mktemp)"
+trap 'rm -f "$tmp_file"' EXIT
+
+# Portable replacement for `sed -i`, which takes different arguments in GNU and
+# BSD sed, so the script works on both Linux and macOS.
+sed "s|^version = .* ${msg}\$|version = \"${version}\" ${msg}|" "$cargo_toml" > "$tmp_file"
+mv "$tmp_file" "$cargo_toml"
+
+if ! grep -q "^version = \"${version}\" ${msg}\$" "$cargo_toml"; then
+    echo "Failed to update the version in ${cargo_toml}"
+    exit 1
+fi
 
 # Update the changelog
-git-cliff --tag "$1" --unreleased --prepend CHANGELOG.md
+git-cliff --tag "$tag" --unreleased --prepend CHANGELOG.md
+
+# Update Cargo.lock with the new version
+cargo check --workspace
 
 # Commit changes
-cargo check
-git add CHANGELOG.md dotenv-cli/Cargo.toml Cargo.lock
-git commit -m "chore(release): $1"
+git add CHANGELOG.md "$cargo_toml" Cargo.lock
+git commit -m "chore(release): $tag"
 
 echo "Done."
 echo "Now push the commit to GitHub."
