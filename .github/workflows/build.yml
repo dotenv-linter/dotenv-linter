@@ -1,0 +1,95 @@
+name: Build
+
+on:
+  workflow_call:
+    inputs:
+      release:
+        description: Archive the binaries and upload them as artifacts
+        required: false
+        type: boolean
+        default: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.TARGET }}
+    runs-on: ${{ matrix.OS }}
+    strategy:
+      matrix:
+        include:
+          # Linux
+          - OS: ubuntu-latest
+            TARGET: x86_64-unknown-linux-gnu
+            ARCH_SUFFIX: linux-x86_64
+            BUILD_OPTIONS: ""
+          - OS: ubuntu-latest
+            TARGET: x86_64-unknown-linux-musl
+            ARCH_SUFFIX: alpine-x86_64
+            BUILD_OPTIONS: ""
+          - OS: ubuntu-latest
+            TARGET: aarch64-unknown-linux-gnu
+            ARCH_SUFFIX: linux-aarch64
+            BUILD_OPTIONS: ""
+          - OS: ubuntu-latest
+            TARGET: aarch64-unknown-linux-musl
+            ARCH_SUFFIX: alpine-aarch64
+            BUILD_OPTIONS: "--no-default-features"
+          # macOS
+          - OS: macos-15-intel
+            TARGET: x86_64-apple-darwin
+            ARCH_SUFFIX: darwin-x86_64
+            BUILD_OPTIONS: ""
+          - OS: macos-15
+            TARGET: aarch64-apple-darwin
+            ARCH_SUFFIX: darwin-arm64
+            BUILD_OPTIONS: ""
+          # Windows
+          - OS: windows-latest
+            TARGET: x86_64-pc-windows-msvc
+            ARCH_SUFFIX: win-x64
+            BUILD_OPTIONS: ""
+          - OS: windows-latest
+            TARGET: aarch64-pc-windows-msvc
+            ARCH_SUFFIX: win-aarch64
+            BUILD_OPTIONS: "--no-default-features"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install musl-tools
+        if: matrix.TARGET == 'x86_64-unknown-linux-musl'
+        run: |
+          sudo apt-get install -y --no-install-recommends musl-tools
+      - name: Install aarch64 gnu linker
+        if: matrix.TARGET == 'aarch64-unknown-linux-gnu' || matrix.TARGET == 'aarch64-unknown-linux-musl'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu musl-tools
+          echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
+          echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.TARGET }}
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: ${{ matrix.TARGET }}
+      - name: Build
+        run: cargo build --release --target ${{ matrix.TARGET }} ${{ matrix.BUILD_OPTIONS }}
+      - name: Archive binary (unix)
+        if: inputs.release && matrix.OS != 'windows-latest'
+        run: |
+          mv target/${{ matrix.TARGET }}/release/dotenv-linter ./dotenv-linter
+          chmod +x dotenv-linter
+          tar -czf dotenv-linter-${{ matrix.ARCH_SUFFIX }}.tar.gz dotenv-linter
+          rm dotenv-linter
+      - name: Archive binary (win)
+        if: inputs.release && matrix.OS == 'windows-latest'
+        run: |
+          Compress-Archive -Path ".\target\${{ matrix.TARGET }}\release\dotenv-linter.exe" -DestinationPath ".\dotenv-linter-${{ matrix.ARCH_SUFFIX }}.zip"
+      - name: Upload artifact
+        if: inputs.release
+        uses: actions/upload-artifact@v7
+        with:
+          name: dotenv-linter-${{ matrix.ARCH_SUFFIX }}
+          path: dotenv-linter-${{ matrix.ARCH_SUFFIX }}.*
+          if-no-files-found: error

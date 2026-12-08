@@ -1,4 +1,3 @@
-# GitHub workflow files do not support YAML anchors.
 name: CI
 on:
   push:
@@ -207,73 +206,4 @@ jobs:
   ### Check builds ###
   ####################
   builds:
-    name: Build
-    runs-on: ${{ matrix.OS }}
-    strategy:
-      matrix:
-        build:
-          - x86_64-linux-gnu
-          - x86_64-linux-musl
-          - aarch64-linux-gnu
-          - aarch64-linux-musl
-          - x86_64-darwin
-          - aarch64-darwin
-          - x86_64-windows-msvc
-          - aarch64-windows-msvc
-        include:
-          # Linux
-          - BUILD: x86_64-linux-gnu
-            OS: ubuntu-latest
-            TARGET: x86_64-unknown-linux-gnu
-            BUILD_OPTIONS: ""
-          - BUILD: x86_64-linux-musl
-            OS: ubuntu-latest
-            TARGET: x86_64-unknown-linux-musl
-            BUILD_OPTIONS: ""
-          - BUILD: aarch64-linux-gnu
-            OS: ubuntu-latest
-            TARGET: aarch64-unknown-linux-gnu
-            BUILD_OPTIONS: ""
-          - BUILD: aarch64-linux-musl
-            OS: ubuntu-latest
-            TARGET: aarch64-unknown-linux-musl
-            BUILD_OPTIONS: "--no-default-features"
-          # macOS
-          - BUILD: x86_64-darwin
-            OS: macos-15-intel
-            TARGET: x86_64-apple-darwin
-            BUILD_OPTIONS: ""
-          - BUILD: aarch64-darwin
-            OS: macos-15
-            TARGET: aarch64-apple-darwin
-            BUILD_OPTIONS: ""
-          # Windows
-          - BUILD: x86_64-windows-msvc
-            OS: windows-latest
-            TARGET: x86_64-pc-windows-msvc
-            BUILD_OPTIONS: ""
-          - BUILD: aarch64-windows-msvc
-            OS: windows-latest
-            TARGET: aarch64-pc-windows-msvc
-            BUILD_OPTIONS: "--no-default-features"
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install musl-tools
-        if: matrix.TARGET == 'x86_64-unknown-linux-musl'
-        run: |
-          sudo apt-get install -y --no-install-recommends musl-tools
-      - name: Install aarch64 gnu linker
-        if: matrix.TARGET == 'aarch64-unknown-linux-gnu' || matrix.TARGET == 'aarch64-unknown-linux-musl'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-aarch64-linux-gnu musl-tools
-          echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
-          echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.TARGET }}
-      - uses: Swatinem/rust-cache@v2.9.3
-        with:
-          key: ${{ matrix.TARGET }}
-      - name: Build
-        run: cargo build --release --target ${{ matrix.TARGET }} ${{ matrix.BUILD_OPTIONS }}
+    uses: ./.github/workflows/build.yml
