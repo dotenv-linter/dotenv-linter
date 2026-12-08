@@ -1,7 +1,10 @@
-use std::{collections::HashMap, fs::File, io::BufReader, path::Path};
+use std::{collections::HashMap, fmt, fs::File, io::BufReader, path::Path};
 
 use regex::Regex;
-use serde::Deserialize;
+use serde::{
+    Deserialize,
+    de::{Error as _, MapAccess, Visitor},
+};
 
 #[cfg(feature = "clap")]
 pub mod clap;
@@ -11,7 +14,7 @@ pub struct DotEnvSchema {
     pub version: String,
     #[serde(default)]
     pub allow_other_keys: bool,
-    #[serde(with = "::serde_with::rust::maps_duplicate_key_is_error")]
+    #[serde(deserialize_with = "deserialize_entries")]
     pub entries: HashMap<String, SchemaEntry>,
 }
 
@@ -44,6 +47,52 @@ impl DotEnvSchema {
         let read_schema: DotEnvSchema = serde_json::from_reader(reader)?;
         Ok(read_schema)
     }
+}
+
+/// Deserializes the schema entries and rejects duplicate keys.
+///
+/// A `HashMap` silently keeps only the last value when the input map contains
+/// the same key twice, so a typo in a schema would go unnoticed. Instead of
+/// accepting that, the visitor reports the duplicated key.
+///
+/// This replaces `serde_with::rust::maps_duplicate_key_is_error`. It was the
+/// only use of `serde_with`, which pulls optional dependencies such as `chrono`
+/// into `Cargo.lock`. Those are never compiled, but `cargo audit` still reports
+/// them, so dropping the dependency keeps the audit output clean.
+fn deserialize_entries<'de, D>(deserializer: D) -> Result<HashMap<String, SchemaEntry>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    struct EntriesVisitor;
+
+    impl<'de> Visitor<'de> for EntriesVisitor {
+        type Value = HashMap<String, SchemaEntry>;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str("a map of schema entries")
+        }
+
+        fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+        where
+            A: MapAccess<'de>,
+        {
+            let mut entries = HashMap::new();
+
+            while let Some((key, entry)) = map.next_entry::<String, SchemaEntry>()? {
+                if entries.contains_key(&key) {
+                    return Err(A::Error::custom(format!(
+                        "found duplicate key `{key}` in the schema entries"
+                    )));
+                }
+
+                entries.insert(key, entry);
+            }
+
+            Ok(entries)
+        }
+    }
+
+    deserializer.deserialize_map(EntriesVisitor)
 }
 
 pub enum ValidateResult {
@@ -274,11 +323,12 @@ mod tests {
                 }
             }
         }"#;
-        let schema: serde_json::Result<DotEnvSchema> = serde_json::from_str(json);
-        assert!(schema.is_err());
-        assert_eq!(
-            schema.expect_err("deserializing schema").to_string(),
-            "invalid entry: found duplicate key at line 9 column 17"
+        let error = serde_json::from_str::<DotEnvSchema>(json)
+            .expect_err("duplicate keys must be rejected")
+            .to_string();
+        assert!(
+            error.contains("found duplicate key `NAME` in the schema entries"),
+            "unexpected error: {error}"
         );
     }
 }
