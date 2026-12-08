@@ -33,8 +33,10 @@ jobs:
       - uses: baptiste0928/cargo-install@v3
         with:
           crate: grcov
-      - run: cargo clean
       - uses: Swatinem/rust-cache@v2.9.3
+      # A restored cache may contain profraw files from previous runs; grcov
+      # would count them, so drop stale coverage data but keep the build cache.
+      - run: rm -rf target/debug/coverage
       - run: cargo test --all-features --no-fail-fast
         env:
           CARGO_INCREMENTAL: "0"
