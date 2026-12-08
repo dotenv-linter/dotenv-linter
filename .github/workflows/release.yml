@@ -24,51 +24,43 @@ jobs:
           # Linux
           - BUILD: x86_64-linux-gnu
             OS: ubuntu-latest
-            TOOLCHAIN: stable
             TARGET: x86_64-unknown-linux-gnu
             ARCH_SUFFIX: linux-x86_64
             BUILD_OPTIONS: ''
           - BUILD: x86_64-linux-musl
             OS: ubuntu-latest
-            TOOLCHAIN: stable
             TARGET: x86_64-unknown-linux-musl
             ARCH_SUFFIX: alpine-x86_64
             BUILD_OPTIONS: ''
           - BUILD: aarch64-linux-gnu
             OS: ubuntu-latest
-            TOOLCHAIN: stable
             TARGET: aarch64-unknown-linux-gnu
             ARCH_SUFFIX: linux-aarch64
             BUILD_OPTIONS: ''
           - BUILD: aarch64-linux-musl
             OS: ubuntu-latest
-            TOOLCHAIN: stable
             TARGET: aarch64-unknown-linux-musl
             ARCH_SUFFIX: alpine-aarch64
             BUILD_OPTIONS: '--no-default-features'
           # macOS
           - BUILD: x86_64-darwin
             OS: macos-15-intel
-            TOOLCHAIN: stable
             TARGET: x86_64-apple-darwin
             ARCH_SUFFIX: darwin-x86_64
             BUILD_OPTIONS: ''
           - BUILD: aarch64-darwin
             OS: macos-15
-            TOOLCHAIN: stable
             TARGET: aarch64-apple-darwin
             ARCH_SUFFIX: darwin-arm64
             BUILD_OPTIONS: ''
           # Windows
           - BUILD: x86_64-windows-msvc
             OS: windows-latest
-            TOOLCHAIN: stable
             TARGET: x86_64-pc-windows-msvc
             ARCH_SUFFIX: win-x64
             BUILD_OPTIONS: ''
           - BUILD: aarch64-windows-msvc
             OS: windows-latest
-            TOOLCHAIN: stable
             TARGET: aarch64-pc-windows-msvc
             ARCH_SUFFIX: win-aarch64
             BUILD_OPTIONS: '--no-default-features'
@@ -86,15 +78,12 @@ jobs:
           echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: ${{ matrix.TOOLCHAIN }}
           targets: ${{ matrix.TARGET }}
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           key: ${{ matrix.TARGET }}
       - name: Build
-        run: |
-          rustup target add ${{ matrix.TARGET }}
-          cargo build --release --target ${{ matrix.TARGET }} ${{ matrix.BUILD_OPTIONS }}
+        run: cargo build --release --target ${{ matrix.TARGET }} ${{ matrix.BUILD_OPTIONS }}
       - name: Archive binary (unix)
         if: matrix.OS != 'windows-latest'
         run: |
@@ -106,10 +95,34 @@ jobs:
         if: matrix.OS == 'windows-latest'
         run: |
           Compress-Archive -Path ".\target\${{ matrix.TARGET }}\release\dotenv-linter.exe" -DestinationPath ".\dotenv-linter-${{ matrix.ARCH_SUFFIX }}.zip"
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: dotenv-linter-${{ matrix.ARCH_SUFFIX }}
+          path: dotenv-linter-${{ matrix.ARCH_SUFFIX }}.*
+          if-no-files-found: error
+
+  release:
+    needs: release-binary
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Add install script and generate checksums
+        run: |
+          cp install.sh dist/install.sh
+          cd dist
+          sha256sum dotenv-linter-* install.sh > SHA256SUMS
+          cat SHA256SUMS
       - name: Publish release
         uses: softprops/action-gh-release@v3
         with:
-          files: dotenv-linter-*
+          files: dist/*
           draft: true
           body_path: CHANGELOG.md
         env:
