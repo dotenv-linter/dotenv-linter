@@ -128,7 +128,7 @@ All warnings are fixed. Total: 2
 
 #### ⌨️ Standard input
 
-`check` accepts `-` as a file name to read from standard input:
+`check` and `fix` accept `-` as a file name to read from standard input. `fix` writes the fixed content to STDOUT and diagnostics to STDERR, so it can be used as a filter:
 
 ```shell
 $ cat .env | dotenv-linter check -
@@ -136,6 +136,8 @@ Checking <stdin>
 <stdin>:1 LowercaseKey: The foo key should be in uppercase
 
 Found 1 problem
+
+$ cat .env | dotenv-linter fix - > .env
 ```
 
 #### 🤲 Diff

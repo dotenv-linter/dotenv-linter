@@ -1,6 +1,6 @@
 use std::{collections::HashSet, path::PathBuf};
 
-use dotenv_analyzer::LintKind;
+use dotenv_analyzer::{LintKind, Warning};
 use dotenv_core::LineEntry;
 use dotenv_finder::FileEntry;
 use dotenv_schema::DotEnvSchema;
@@ -105,7 +105,7 @@ pub fn fix(opts: &FixOptions, current_dir: &PathBuf) -> Result<usize> {
         .build()
         .find();
 
-    let output = FixOutput::new(opts.quiet);
+    let output = FixOutput::stdout(opts.quiet);
 
     if files.is_empty() {
         output.print_nothing_to_fix();
@@ -119,53 +119,105 @@ pub fn fix(opts: &FixOptions, current_dir: &PathBuf) -> Result<usize> {
     for (index, (fe, mut lines)) in files.into_iter().enumerate() {
         output.print_processing_info(&fe);
 
-        let warnings = dotenv_analyzer::check(&lines, &opts.ignore_checks, None);
-        if warnings.is_empty() {
+        let fixed = fix_lines(fe, &mut lines, &opts.ignore_checks);
+        if fixed.warnings.is_empty() {
             continue;
         }
 
-        let original_content = file_content(&lines);
-        let _ = dotenv_analyzer::fix(&warnings, &mut lines, &opts.ignore_checks);
-        let fixed_content = file_content(&lines);
-        let changed = original_content != fixed_content;
-
-        // Re-check the content that is going to be written, so warnings that
-        // are still present after a partial fix are reported honestly.
-        let remaining = if changed {
-            dotenv_analyzer::check(
-                &dotenv_finder::parse(&fixed_content),
-                &opts.ignore_checks,
-                None,
-            )
-        } else {
-            // Nothing is going to be written, so the file keeps its warnings.
-            warnings.clone()
-        };
-        if !remaining.is_empty() {
+        if !fixed.remaining.is_empty() {
             output.print_not_all_warnings_fixed();
         }
 
         if opts.dry_run {
             output.print_dry_run(&lines);
-        } else if changed {
+        } else if fixed.changed {
             let should_backup = !opts.no_backup;
             // create backup copy unless user specifies not to
             if should_backup {
-                let backup_file = fs_utils::backup_file(&fe)?;
+                let backup_file = fs_utils::backup_file(&fixed.file)?;
                 output.print_backup(&backup_file);
             }
 
             // write corrected file
-            std::fs::write(&fe.path, &fixed_content)?;
+            std::fs::write(&fixed.file.path, &fixed.content)?;
         }
 
-        output.print_warnings(&fe, &warnings, index);
-        warnings_count += warnings.len();
-        unfixed_count += remaining.len();
+        output.print_warnings(&fixed.file, &fixed.warnings, index);
+        warnings_count += fixed.warnings.len();
+        unfixed_count += fixed.remaining.len();
     }
 
     output.print_total(warnings_count, unfixed_count);
     Ok(unfixed_count)
+}
+
+/// Fixes content read from standard input.
+///
+/// The fixed content is written to STDOUT so the command can be used as a
+/// filter, while diagnostics are written to STDERR.
+pub(crate) fn fix_stdin(content: &str, ignore_checks: &[LintKind], quiet: bool) -> usize {
+    let mut lines = dotenv_finder::parse(content);
+    let file = FileEntry {
+        path: PathBuf::from(crate::stdin::STDIN_DISPLAY_NAME),
+        file_name: crate::stdin::STDIN_DISPLAY_NAME.to_string(),
+        total_lines: lines.len(),
+    };
+
+    let output = FixOutput::stderr(quiet).files_count(1);
+    output.print_processing_info(&file);
+
+    let fixed = fix_lines(file, &mut lines, ignore_checks);
+
+    if !fixed.remaining.is_empty() {
+        output.print_not_all_warnings_fixed();
+    }
+
+    if !quiet {
+        output.print_warnings(&fixed.file, &fixed.warnings, 0);
+        output.print_total(fixed.warnings.len(), fixed.remaining.len());
+    }
+
+    print!("{}", fixed.content);
+    fixed.remaining.len()
+}
+
+struct FixedFile {
+    file: FileEntry,
+    warnings: Vec<Warning>,
+    remaining: Vec<Warning>,
+    content: String,
+    changed: bool,
+}
+
+fn fix_lines(file: FileEntry, lines: &mut Vec<LineEntry>, ignore_checks: &[LintKind]) -> FixedFile {
+    let warnings = dotenv_analyzer::check(lines, ignore_checks, None);
+    let original_content = file_content(lines);
+
+    if !warnings.is_empty() {
+        let _ = dotenv_analyzer::fix(&warnings, lines, ignore_checks);
+    }
+
+    let content = file_content(lines);
+    let changed = original_content != content;
+
+    // Re-check the content that is going to be written, so warnings that
+    // are still present after a partial fix are reported honestly.
+    let remaining = if warnings.is_empty() {
+        Vec::new()
+    } else if changed {
+        dotenv_analyzer::check(&dotenv_finder::parse(&content), ignore_checks, None)
+    } else {
+        // Nothing is going to be written, so the file keeps its warnings.
+        warnings.clone()
+    };
+
+    FixedFile {
+        file,
+        warnings,
+        remaining,
+        content,
+        changed,
+    }
 }
 
 /// Serializes line entries into the content of a dotenv file.

@@ -65,7 +65,7 @@ enum Command {
     },
     /// Automatically fix issues in .env files
     Fix {
-        /// .env files or directories to fix (one or more required)
+        /// .env files or directories to fix (one or more required), or '-' to read from standard input
         #[arg(
             num_args(1..),
             required = true,
@@ -121,11 +121,11 @@ enum Input {
     Files,
 }
 
-fn input_kind(files: &[PathBuf]) -> std::result::Result<Input, clap::Error> {
+fn input_kind(command: &str, files: &[PathBuf]) -> std::result::Result<Input, clap::Error> {
     match files {
         [path] if crate::stdin::is_stdin(path) => Ok(Input::Stdin),
         paths if paths.iter().any(|path| crate::stdin::is_stdin(path)) => Err(usage_error(
-            "check",
+            command,
             "standard input ('-') must be the only path",
         )),
         _ => Ok(Input::Files),
@@ -185,7 +185,7 @@ pub fn run() -> Result<i32> {
                 };
             }
 
-            let input = input_kind(&files).unwrap_or_else(|err| err.exit());
+            let input = input_kind("check", &files).unwrap_or_else(|err| err.exit());
 
             if input == Input::Stdin && (!common.exclude.is_empty() || common.recursive) {
                 usage_error(
@@ -233,21 +233,34 @@ pub fn run() -> Result<i32> {
             no_backup,
             dry_run,
         } => {
-            ensure_no_stdin("fix", &files).unwrap_or_else(|err| err.exit());
+            let input = input_kind("fix", &files).unwrap_or_else(|err| err.exit());
 
-            let unfixed_warnings = crate::fix(
-                &FixOptions {
-                    files: files.iter().collect(),
-                    ignore_checks: common.ignore_checks,
-                    exclude: common.exclude.iter().collect(),
-                    recursive: common.recursive,
-                    quiet: cli.quiet,
+            if input == Input::Stdin && (!common.exclude.is_empty() || common.recursive) {
+                usage_error(
+                    "fix",
+                    "--exclude and --recursive cannot be used with standard input ('-')",
+                )
+                .exit();
+            }
 
-                    no_backup,
-                    dry_run,
-                },
-                &current_dir,
-            )?;
+            let unfixed_warnings = match input {
+                Input::Stdin => {
+                    let content = crate::stdin::read()?;
+                    crate::fix_stdin(&content, &common.ignore_checks, cli.quiet)
+                }
+                Input::Files => crate::fix(
+                    &FixOptions {
+                        files: files.iter().collect(),
+                        ignore_checks: common.ignore_checks,
+                        exclude: common.exclude.iter().collect(),
+                        recursive: common.recursive,
+                        quiet: cli.quiet,
+                        no_backup,
+                        dry_run,
+                    },
+                    &current_dir,
+                )?,
+            };
 
             return Ok(if unfixed_warnings == 0 { 0 } else { 1 });
         }
@@ -291,7 +304,7 @@ mod tests {
     #[test]
     fn input_kind_from_stdin() {
         assert_eq!(
-            input_kind(&[PathBuf::from("-")]).expect("stdin input kind"),
+            input_kind("check", &[PathBuf::from("-")]).expect("stdin input kind"),
             Input::Stdin
         );
     }
@@ -299,14 +312,14 @@ mod tests {
     #[test]
     fn input_kind_from_files() {
         assert_eq!(
-            input_kind(&[PathBuf::from(".env")]).expect("files input kind"),
+            input_kind("check", &[PathBuf::from(".env")]).expect("files input kind"),
             Input::Files
         );
     }
 
     #[test]
     fn input_kind_rejects_stdin_with_other_paths() {
-        let err = input_kind(&[PathBuf::from("-"), PathBuf::from(".env")])
+        let err = input_kind("check", &[PathBuf::from("-"), PathBuf::from(".env")])
             .expect_err("stdin mixed with files must be rejected");
 
         assert_eq!(err.kind(), clap::error::ErrorKind::ArgumentConflict);
@@ -314,7 +327,7 @@ mod tests {
 
     #[test]
     fn input_kind_rejects_duplicated_stdin() {
-        let err = input_kind(&[PathBuf::from("-"), PathBuf::from("-")])
+        let err = input_kind("check", &[PathBuf::from("-"), PathBuf::from("-")])
             .expect_err("duplicated stdin must be rejected");
 
         assert_eq!(err.kind(), clap::error::ErrorKind::ArgumentConflict);
