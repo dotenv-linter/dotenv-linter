@@ -98,6 +98,7 @@ main() {
     _archive_path="${_temp_dir}/${_archive_name}"
 
     download "${_url}" "${_archive_path}" || return 1
+    verify_release_checksum "${_archive_path}" "${_archive_name}" || return 1
 
     case $_archive_path in
         *.zip)
@@ -176,6 +177,16 @@ download() {
         err "URL or target path not specified"
     fi
 
+    if ! try_download "$1" "$2" || [ ! -f "$2" ]; then
+        err "Failed to download file $1"
+    fi
+}
+
+try_download() {
+    if [ ! $# -eq 2 ]; then
+        err "URL or target path not specified"
+    fi
+
     if cmd_exists curl; then
         curl -sSfL "$1" -o "$2"
     elif cmd_exists wget; then
@@ -183,10 +194,44 @@ download() {
     else
         err "Not found download command. 'curl' or 'wget' is required."
     fi
+}
 
-    if [ $# -eq 2 ] && [ ! -f "$2" ]; then
-        err "Failed to download file $1"
+# Verifies the downloaded archive against the SHA256SUMS file published with
+# the release. Releases created before checksums were introduced do not have
+# this file, so verification is skipped with a warning for them.
+verify_release_checksum() {
+    _archive_path="$1"
+    _archive_name="$2"
+    _checksums_path="${_temp_dir}/SHA256SUMS"
+    _checksums_url="${_url%/*}/SHA256SUMS"
+
+    # Older releases have no SHA256SUMS file, so silence the download error and
+    # only print a warning in that case.
+    if ! try_download "${_checksums_url}" "${_checksums_path}" 2>/dev/null; then
+        println "Warning: checksums are not available for this release; skipping verification."
+        return 0
     fi
+
+    _expected=$(grep -F "  ${_archive_name}" "${_checksums_path}" | cut -d' ' -f1)
+    if [ -z "${_expected}" ]; then
+        err "No checksum found for ${_archive_name} in ${_checksums_url}"
+    fi
+
+    if cmd_exists sha256sum; then
+        _actual=$(sha256sum "${_archive_path}" | cut -d' ' -f1)
+    elif cmd_exists shasum; then
+        _actual=$(shasum -a 256 "${_archive_path}" | cut -d' ' -f1)
+    elif cmd_exists openssl; then
+        _actual=$(openssl dgst -sha256 "${_archive_path}" | cut -d' ' -f2)
+    else
+        err "No SHA256 utility found (sha256sum, shasum or openssl)"
+    fi
+
+    if [ "${_actual}" != "${_expected}" ]; then
+        err "Checksum mismatch for ${_archive_name}"
+    fi
+
+    println "Checksum verified for ${_archive_name}"
 }
 
 require_cmd() {
