@@ -11,7 +11,8 @@ version = 1
 # Characters that are allowed in keys in addition to alphanumerics and `_`.
 # Defaults are unchanged; this list only extends them.
 #
-# For example, to allow dots in keys:
+# For example, to allow dots in keys such as
+# Logging__Console__LogLevel__Microsoft.Hosting.Lifetime:
 # extra-chars = ["."]
 extra-chars = []
 
