@@ -59,25 +59,37 @@ impl PathPattern {
             })
     }
 
+    /// Checks whether the glob matches a file path.
+    ///
+    /// The path is tried as given, then joined with the current directory, and
+    /// finally canonicalized. The last step handles symlinks and `..`.
     fn matches(&self, path: &Path, current_dir: &Path) -> bool {
+        // Most config patterns are relative to the current directory.
         if self.matches_str(path) {
             return true;
         }
 
+        // Also support absolute patterns and paths that only match after
+        // being joined with the current directory.
         let absolute = current_dir.join(path);
         if self.matches_str(&absolute) {
             return true;
         }
 
+        // Match the real path too, resolving symlinks and `..`.
         absolute
             .canonicalize()
             .is_ok_and(|path| self.matches_str(&path))
     }
 
+    /// Matches a path against the glob as a string.
+    ///
+    /// Non-UTF-8 paths cannot be matched by the `glob` crate and are ignored.
     fn matches_str(&self, path: &Path) -> bool {
         let Some(path) = path.to_str() else {
             return false;
         };
+        // `glob` matches strings, while Windows paths use `\` as a separator.
         let path = path.replace('\\', "/");
 
         self.0.matches_with(&path, MATCH_OPTIONS)
