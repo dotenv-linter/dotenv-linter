@@ -15,6 +15,8 @@ pub fn diff_benchmark(c: &mut Criterion) {
     let opts = dotenv_linter::DiffOptions {
         files: vec![&env, &env_compare],
         quiet: false,
+        exclude_files: &[],
+        exclude_keys: &[],
     };
 
     fs::copy("benches/fixtures/simple.env", path.join(".env")).expect("copy .env file");

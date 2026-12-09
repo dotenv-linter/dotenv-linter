@@ -3,17 +3,94 @@ use std::{fs, path::Path};
 use dotenv_analyzer::Settings;
 use serde::Deserialize;
 
-use crate::Result;
+use crate::{
+    Result,
+    diff::{ExcludeFile, ExcludeKey},
+};
 
 const FILE_NAME: &str = "dotenv-linter.toml";
 const SUPPORTED_VERSION: u8 = 1;
 
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+#[serde(try_from = "RawConfig")]
 pub struct Config {
+    version: u8,
+    checks: Checks,
+    diff: DiffConfig,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+struct RawConfig {
     version: u8,
     #[serde(default)]
     checks: Checks,
+    #[serde(default)]
+    diff: RawDiff,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+struct RawDiff {
+    #[serde(default)]
+    exclude_files: Vec<String>,
+    #[serde(default)]
+    exclude_keys: Vec<RawExcludeKey>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+struct RawExcludeKey {
+    path: String,
+    keys: Vec<String>,
+}
+
+#[derive(Debug)]
+struct DiffConfig {
+    exclude_files: Vec<ExcludeFile>,
+    exclude_keys: Vec<ExcludeKey>,
+}
+
+impl TryFrom<RawConfig> for Config {
+    type Error = String;
+
+    fn try_from(raw: RawConfig) -> std::result::Result<Self, Self::Error> {
+        Ok(Self {
+            version: raw.version,
+            checks: raw.checks,
+            diff: raw.diff.try_into()?,
+        })
+    }
+}
+
+impl TryFrom<RawDiff> for DiffConfig {
+    type Error = String;
+
+    fn try_from(raw: RawDiff) -> std::result::Result<Self, Self::Error> {
+        let exclude_files = raw
+            .exclude_files
+            .iter()
+            .map(|path| ExcludeFile::new(path))
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let exclude_keys = raw
+            .exclude_keys
+            .into_iter()
+            .map(ExcludeKey::try_from)
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+
+        Ok(Self {
+            exclude_files,
+            exclude_keys,
+        })
+    }
+}
+
+impl TryFrom<RawExcludeKey> for ExcludeKey {
+    type Error = String;
+
+    fn try_from(raw: RawExcludeKey) -> std::result::Result<Self, Self::Error> {
+        Self::new(&raw.path, &raw.keys)
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -33,6 +110,14 @@ struct IncorrectDelimiter {
 impl Config {
     pub(crate) fn incorrect_delimiter_extra_chars(&self) -> &[char] {
         &self.checks.incorrect_delimiter.extra_chars
+    }
+
+    pub(crate) fn exclude_files(&self) -> &[ExcludeFile] {
+        &self.diff.exclude_files
+    }
+
+    pub(crate) fn exclude_keys(&self) -> &[ExcludeKey] {
+        &self.diff.exclude_keys
     }
 }
 
@@ -229,5 +314,93 @@ mod tests {
         let err = load(None, dir.path()).expect_err("unknown field must fail");
 
         assert!(err.to_string().contains("unknown"), "{err}");
+    }
+
+    #[test]
+    fn loads_diff_excludes() {
+        let dir = tempdir().expect("create tempdir");
+        write_config(
+            dir.path(),
+            r#"version = 1
+
+[diff]
+exclude-files = [".env.local"]
+
+[[diff.exclude-keys]]
+path = ".env.staging"
+keys = ["EXCLUDED_1", "^EXCLUDED_.*$"]
+"#,
+        );
+
+        let config = load(None, dir.path())
+            .expect("valid config must be allowed")
+            .expect("config must be present");
+
+        assert_eq!(config.exclude_files().len(), 1);
+        assert!(config.exclude_files()[0].matches_path(Path::new(".env.local"), dir.path()));
+
+        assert_eq!(config.exclude_keys().len(), 1);
+        assert!(config.exclude_keys()[0].matches_path(Path::new(".env.staging"), dir.path()));
+        assert!(config.exclude_keys()[0].matches_key("EXCLUDED_1"));
+        assert!(config.exclude_keys()[0].matches_key("EXCLUDED_OTHER"));
+    }
+
+    #[test]
+    fn diff_excludes_are_optional() {
+        let dir = tempdir().expect("create tempdir");
+        write_config(dir.path(), "version = 1\n");
+
+        let config = load(None, dir.path())
+            .expect("valid config must be allowed")
+            .expect("config must be present");
+
+        assert!(config.exclude_files().is_empty());
+        assert!(config.exclude_keys().is_empty());
+    }
+
+    #[test]
+    fn rejects_invalid_exclude_patterns() {
+        let dir = tempdir().expect("create tempdir");
+        write_config(
+            dir.path(),
+            "version = 1\n\n[diff]\nexclude-files = [\"[\"]\n",
+        );
+
+        let err = load(None, dir.path()).expect_err("invalid glob must fail");
+        assert!(err.to_string().contains("invalid path pattern"), "{err}");
+
+        write_config(
+            dir.path(),
+            "version = 1\n\n[[diff.exclude-keys]]\npath = \".env\"\nkeys = [\"(\"]\n",
+        );
+
+        let err = load(None, dir.path()).expect_err("invalid regex must fail");
+        assert!(err.to_string().contains("invalid key pattern"), "{err}");
+    }
+
+    #[test]
+    fn rejects_unknown_exclude_field() {
+        let dir = tempdir().expect("create tempdir");
+        write_config(
+            dir.path(),
+            "version = 1\n\n[[diff.exclude-keys]]\npath = \".env\"\nkeys = []\nvalue = \"nope\"\n",
+        );
+
+        let err = load(None, dir.path()).expect_err("unknown exclude field must fail");
+
+        assert!(err.to_string().contains("unknown"), "{err}");
+    }
+
+    #[test]
+    fn rejects_exclude_keys_without_keys() {
+        let dir = tempdir().expect("create tempdir");
+        write_config(
+            dir.path(),
+            "version = 1\n\n[[diff.exclude-keys]]\npath = \".env\"\n",
+        );
+
+        let err = load(None, dir.path()).expect_err("missing keys must fail");
+
+        assert!(err.to_string().contains("keys"), "{err}");
     }
 }

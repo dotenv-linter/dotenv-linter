@@ -61,3 +61,90 @@ fn files_with_different_environment_variables_in_quiet_mode() {
         expected_output,
     )
 }
+
+#[test]
+fn excludes_keys_from_diff() {
+    let test_dir = TestDir::new();
+    test_dir.create_testfile(
+        "dotenv-linter.toml",
+        r#"version = 1
+
+[[diff.exclude-keys]]
+path = ".env1"
+keys = ["BAR", "^MOCK_.*$"]
+"#,
+    );
+    let testfile_one = test_dir.create_testfile(".env1", "FOO=abc\nBAR=def\nMOCK_API=1");
+    let testfile_two = test_dir.create_testfile(".env2", "FOO=abc");
+    let expected_output = "Comparing .env1\nComparing .env2\nNo difference found\n";
+
+    test_dir.test_command_success_with_args(
+        ["diff", testfile_one.as_str(), testfile_two.as_str()],
+        expected_output,
+    );
+}
+
+#[test]
+fn excludes_whole_file_from_diff() {
+    let test_dir = TestDir::new();
+    test_dir.create_testfile(
+        "dotenv-linter.toml",
+        "version = 1\n\n[diff]\nexclude-files = [\".env.local\"]\n",
+    );
+    let testfile_one = test_dir.create_testfile(".env1", "FOO=abc");
+    let testfile_two = test_dir.create_testfile(".env2", "FOO=abc");
+    let testfile_local = test_dir.create_testfile(".env.local", "FOO=abc\nBAR=def");
+    let expected_output = "Comparing .env1\nComparing .env2\nNo difference found\n";
+
+    test_dir.test_command_success_with_args(
+        [
+            "diff",
+            testfile_one.as_str(),
+            testfile_two.as_str(),
+            testfile_local.as_str(),
+        ],
+        expected_output,
+    );
+}
+
+#[test]
+fn key_patterns_match_the_whole_key() {
+    let test_dir = TestDir::new();
+    test_dir.create_testfile(
+        "dotenv-linter.toml",
+        "version = 1\n\n[[diff.exclude-keys]]\npath = \".env1\"\nkeys = [\"FOO\"]\n",
+    );
+    let testfile_one = test_dir.create_testfile(".env1", "MY_FOO=abc");
+    let testfile_two = test_dir.create_testfile(".env2", "");
+    let expected_output = "Comparing .env1\nComparing .env2\n.env2 is missing keys: MY_FOO\n";
+
+    test_dir.test_command_fail_with_args(
+        ["diff", testfile_one.as_str(), testfile_two.as_str()],
+        expected_output,
+    );
+}
+
+#[test]
+fn excludes_files_with_a_glob() {
+    let test_dir = TestDir::new();
+    test_dir.create_testfile(
+        "dotenv-linter.toml",
+        "version = 1\n\n[diff]\nexclude-files = [\"environments/**/.env\"]\n",
+    );
+    std::fs::create_dir_all(format!("{}/environments/prod", test_dir.as_str()))
+        .expect("create nested dir");
+    let testfile_one = test_dir.create_testfile(".env1", "FOO=abc");
+    let testfile_two = test_dir.create_testfile(".env2", "FOO=abc");
+    let testfile_nested = test_dir.create_testfile("environments/prod/.env", "FOO=abc\nBAR=def");
+    let expected_output = "Comparing .env1\nComparing .env2\nNo difference found\n";
+
+    test_dir.test_command_success_with_args(
+        [
+            "diff",
+            testfile_one.as_str(),
+            testfile_two.as_str(),
+            testfile_nested.as_str(),
+        ],
+        expected_output,
+    );
+}

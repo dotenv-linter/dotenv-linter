@@ -11,3 +11,17 @@ version = 1
 # Characters that are allowed in keys in addition to alphanumerics and `_`.
 # Defaults are unchanged; this list only extends them.
 extra-chars = []
+
+# Exclusions for the `diff` command.
+#
+# `exclude-files` contains glob patterns for files to skip entirely. Paths are
+# relative to the current directory; absolute paths are supported too.
+[diff]
+exclude-files = []
+
+# Keys to ignore when comparing matching files. `path` is a glob, and `keys`
+# contains regular expressions matched against the whole key.
+#
+# [[diff.exclude-keys]]
+# path = ".env.staging"
+# keys = ["MOCK_API", "^EXCLUDED_.*$"]

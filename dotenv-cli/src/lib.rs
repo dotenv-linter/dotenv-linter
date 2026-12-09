@@ -18,6 +18,8 @@ mod config;
 mod diff;
 mod output;
 
+pub use diff::{ExcludeFile, ExcludeKey};
+
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub struct CheckOptions<'a> {
@@ -271,33 +273,58 @@ fn file_content(lines: &[LineEntry]) -> String {
 pub struct DiffOptions<'a> {
     pub files: Vec<&'a PathBuf>,
     pub quiet: bool,
+    pub exclude_files: &'a [ExcludeFile],
+    pub exclude_keys: &'a [ExcludeKey],
 }
 
 // Compares if different environment files contains the same variables and returns warnings if not
 pub fn diff(opts: &DiffOptions, current_dir: &PathBuf) -> Result<usize> {
-    let files = dotenv_finder::FinderBuilder::new(current_dir)
+    let files: Vec<_> = dotenv_finder::FinderBuilder::new(current_dir)
         .with_paths(&opts.files)
         .build()
-        .find();
+        .find()
+        .into_iter()
+        .filter(|(file, _)| {
+            !opts
+                .exclude_files
+                .iter()
+                .any(|exclude| exclude.matches_path(&file.path, current_dir))
+        })
+        .collect();
     let output = DiffOutput::new(opts.quiet);
 
-    if files.is_empty() || files.len() < 2 {
+    if files.len() < 2 {
         output.print_nothing_to_compare();
         return Ok(0);
     }
 
     // Create DiffFileType structures for each file
     let mut all_keys: HashSet<String> = HashSet::new();
+    let mut ignored_keys: HashSet<String> = HashSet::new();
     let mut files_to_compare: Vec<DiffFileType> = Vec::new();
-    for (fe, lines) in files.into_iter() {
+    for (fe, lines) in files {
         output.print_processing_info(&fe);
 
+        let file_excludes: Vec<_> = opts
+            .exclude_keys
+            .iter()
+            .filter(|exclude| exclude.matches_path(&fe.path, current_dir))
+            .collect();
         let mut keys: Vec<String> = Vec::new();
 
         for line in lines {
             if let Some(key) = line.get_key() {
-                all_keys.insert(key.to_string());
-                keys.push(key.to_string());
+                let key = key.to_string();
+
+                if file_excludes
+                    .iter()
+                    .any(|exclude| exclude.matches_key(&key))
+                {
+                    ignored_keys.insert(key.clone());
+                }
+
+                all_keys.insert(key.clone());
+                keys.push(key);
             }
         }
 
@@ -311,6 +338,7 @@ pub fn diff(opts: &DiffOptions, current_dir: &PathBuf) -> Result<usize> {
     for file in files_to_compare {
         let missing_keys: Vec<_> = all_keys
             .iter()
+            .filter(|key| !ignored_keys.contains(*key))
             .filter(|key| !file.keys().contains(key))
             .map(|key| key.to_owned())
             .collect();

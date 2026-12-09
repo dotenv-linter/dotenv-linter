@@ -280,6 +280,8 @@ pub fn run() -> Result<i32> {
                 &DiffOptions {
                     files: files.iter().collect(),
                     quiet: cli.quiet,
+                    exclude_files: config.as_ref().map_or(&[], |config| config.exclude_files()),
+                    exclude_keys: config.as_ref().map_or(&[], |config| config.exclude_keys()),
                 },
                 &current_dir,
             )?;
