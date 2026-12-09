@@ -89,6 +89,23 @@ fn allows_extra_delimiter_chars() {
 }
 
 #[test]
+fn rejects_invalid_exclude_pattern() {
+    let testdir = TestDir::new();
+    testdir.create_testfile(
+        "dotenv-linter.toml",
+        "version = 1\n\n[diff]\nexclude = [\"[\"]\n",
+    );
+    let testfile = testdir.create_testfile(".env", "FOO=BAR\n");
+    let args = ["check", testfile.as_str()];
+    let args = with_default_args(&args);
+
+    let assert = testdir.test_command_with_stdin(args, "").failure().code(1);
+    let stderr = String::from_utf8_lossy(&assert.get_output().stderr);
+
+    assert!(stderr.contains("invalid path pattern"), "{stderr}");
+}
+
+#[test]
 fn keeps_extra_delimiter_chars_while_fixing() {
     let testdir = TestDir::new();
     testdir.create_testfile("dotenv-linter.toml", EXTRA_CHARS_CONFIG);

@@ -4,7 +4,7 @@ use clap::{Args, CommandFactory, Parser, Subcommand};
 use dotenv_analyzer::{LintKind, Settings};
 use dotenv_schema::DotEnvSchema;
 
-use crate::{CheckOptions, DiffOptions, FixOptions, Result};
+use crate::{CheckOptions, DiffOptions, ExcludeFile, FixOptions, Result};
 
 const HELP_TEMPLATE: &str = "
 {before-help}{name} {version}
@@ -95,6 +95,14 @@ enum Command {
             required = true,
         )]
         files: Vec<PathBuf>,
+
+        /// Exact files or directories to exclude from comparison
+        #[arg(short = 'e', long, value_name = "PATH")]
+        exclude: Vec<PathBuf>,
+
+        /// Display excluded keys and other additional information
+        #[arg(short, long)]
+        verbose: bool,
     },
 }
 
@@ -273,13 +281,33 @@ pub fn run() -> Result<i32> {
 
             return Ok(if unfixed_warnings == 0 { 0 } else { 1 });
         }
-        Command::Diff { files } => {
+        Command::Diff {
+            files,
+            exclude,
+            verbose,
+        } => {
             ensure_no_stdin("diff", &files).unwrap_or_else(|err| err.exit());
+
+            if verbose && cli.quiet {
+                usage_error("diff", "--quiet and --verbose cannot be used together").exit();
+            }
+
+            let mut excludes = config
+                .as_ref()
+                .map_or_else(Vec::new, |config| config.exclude().to_vec());
+            excludes.extend(
+                exclude
+                    .iter()
+                    .map(|path| ExcludeFile::exact(path, &current_dir)),
+            );
 
             let total_warnings = crate::diff(
                 &DiffOptions {
                     files: files.iter().collect(),
                     quiet: cli.quiet,
+                    verbose,
+                    exclude_files: &excludes,
+                    exclude_keys: config.as_ref().map_or(&[], |config| config.exclude_keys()),
                 },
                 &current_dir,
             )?;
