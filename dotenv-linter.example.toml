@@ -10,7 +10,4 @@ version = 1
 [checks.incorrect-delimiter]
 # Characters that are allowed in keys in addition to alphanumerics and `_`.
 # Defaults are unchanged; this list only extends them.
-#
-# The example below allows dots, for .NET log category keys such as
-# LOGGING__CONSOLE__LOGLEVEL__MICROSOFT.HOSTING.LIFETIME
-extra-chars = ["."]
+extra-chars = []
