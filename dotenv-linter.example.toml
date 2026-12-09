@@ -10,13 +10,23 @@ version = 1
 [checks.incorrect-delimiter]
 # Characters that are allowed in keys in addition to alphanumerics and `_`.
 # Defaults are unchanged; this list only extends them.
+#
+# For example, .NET configuration keys may contain `:`:
+# extra-chars = [":"]
 extra-chars = []
 
 # Exclusions for the `diff` command.
 #
-# `exclude` contains glob patterns for files to skip entirely. Paths are
-# relative to the current directory; absolute paths are supported too.
-# Entries passed via `--exclude PATH` are merged with this list.
+# `exclude` accepts glob patterns for files to skip entirely. Plain paths
+# without wildcards also work. Paths are relative to the current directory;
+# absolute paths are supported too. Entries passed via `--exclude PATH` are
+# merged with this list.
+#
+# Exact file:
+# exclude = [".env.local"]
+#
+# Glob patterns:
+# exclude = [".env.*", "environments/**/.env"]
 [diff]
 exclude = []
 
