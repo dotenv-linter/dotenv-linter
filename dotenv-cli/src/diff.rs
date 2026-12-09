@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    fmt,
+    path::{Path, PathBuf},
+};
 
 use glob::{MatchOptions, Pattern};
 use regex::Regex;
@@ -9,14 +12,51 @@ const MATCH_OPTIONS: MatchOptions = MatchOptions {
     require_literal_leading_dot: false,
 };
 
+#[derive(Debug)]
+pub enum ExcludeError {
+    InvalidPathPattern {
+        pattern: String,
+        source: glob::PatternError,
+    },
+    InvalidKeyPattern {
+        pattern: String,
+        source: regex::Error,
+    },
+}
+
+impl fmt::Display for ExcludeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidPathPattern { pattern, source } => {
+                write!(f, "invalid path pattern {pattern:?}: {source}")
+            }
+            Self::InvalidKeyPattern { pattern, source } => {
+                write!(f, "invalid key pattern {pattern:?}: {source}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ExcludeError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::InvalidPathPattern { source, .. } => Some(source),
+            Self::InvalidKeyPattern { source, .. } => Some(source),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 struct PathPattern(Pattern);
 
 impl PathPattern {
-    fn new(pattern: &str) -> Result<Self, String> {
+    fn new(pattern: &str) -> Result<Self, ExcludeError> {
         Pattern::new(pattern)
             .map(Self)
-            .map_err(|err| format!("invalid path pattern {pattern:?}: {err}"))
+            .map_err(|source| ExcludeError::InvalidPathPattern {
+                pattern: pattern.to_owned(),
+                source,
+            })
     }
 
     fn matches(&self, path: &Path, current_dir: &Path) -> bool {
@@ -60,7 +100,7 @@ pub struct ExcludeFile {
 }
 
 impl ExcludeFile {
-    pub fn new(pattern: &str) -> Result<Self, String> {
+    pub fn new(pattern: &str) -> Result<Self, ExcludeError> {
         Ok(Self {
             matcher: PathMatcher::Glob(PathPattern::new(pattern)?),
         })
@@ -104,13 +144,16 @@ pub struct ExcludeKey {
 }
 
 impl ExcludeKey {
-    pub fn new(path: &str, keys: &[String]) -> Result<Self, String> {
+    pub fn new(path: &str, keys: &[String]) -> Result<Self, ExcludeError> {
         let path = PathPattern::new(path)?;
         let keys = keys
             .iter()
             .map(|key| {
                 let pattern = format!("^(?:{key})$");
-                Regex::new(&pattern).map_err(|err| format!("invalid key pattern {key:?}: {err}"))
+                Regex::new(&pattern).map_err(|source| ExcludeError::InvalidKeyPattern {
+                    pattern: key.to_owned(),
+                    source,
+                })
             })
             .collect::<Result<Vec<_>, _>>()?;
 
@@ -227,15 +270,12 @@ mod tests {
 
     #[test]
     fn rejects_invalid_patterns() {
-        assert!(
-            ExcludeFile::new("[")
-                .expect_err("invalid glob must fail")
-                .contains("invalid path pattern")
-        );
-        assert!(
-            ExcludeKey::new(".env", &keys(&["("]))
-                .expect_err("invalid regex must fail")
-                .contains("invalid key pattern")
-        );
+        let err = ExcludeFile::new("[").expect_err("invalid glob must fail");
+        assert!(matches!(err, ExcludeError::InvalidPathPattern { .. }));
+        assert!(err.to_string().contains("invalid path pattern"));
+
+        let err = ExcludeKey::new(".env", &keys(&["("])).expect_err("invalid regex must fail");
+        assert!(matches!(err, ExcludeError::InvalidKeyPattern { .. }));
+        assert!(err.to_string().contains("invalid key pattern"));
     }
 }

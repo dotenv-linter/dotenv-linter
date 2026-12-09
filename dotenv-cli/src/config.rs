@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use crate::{
     Result,
-    diff::{ExcludeFile, ExcludeKey},
+    diff::{ExcludeError, ExcludeFile, ExcludeKey},
 };
 
 const FILE_NAME: &str = "dotenv-linter.toml";
@@ -52,7 +52,7 @@ struct DiffConfig {
 }
 
 impl TryFrom<RawConfig> for Config {
-    type Error = String;
+    type Error = ExcludeError;
 
     fn try_from(raw: RawConfig) -> std::result::Result<Self, Self::Error> {
         Ok(Self {
@@ -64,7 +64,7 @@ impl TryFrom<RawConfig> for Config {
 }
 
 impl TryFrom<RawDiff> for DiffConfig {
-    type Error = String;
+    type Error = ExcludeError;
 
     fn try_from(raw: RawDiff) -> std::result::Result<Self, Self::Error> {
         let exclude = raw
@@ -86,7 +86,7 @@ impl TryFrom<RawDiff> for DiffConfig {
 }
 
 impl TryFrom<RawExcludeKey> for ExcludeKey {
-    type Error = String;
+    type Error = ExcludeError;
 
     fn try_from(raw: RawExcludeKey) -> std::result::Result<Self, Self::Error> {
         Self::new(&raw.path, &raw.keys)

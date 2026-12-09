@@ -21,7 +21,7 @@ mod config;
 mod diff;
 mod output;
 
-pub use diff::{ExcludeFile, ExcludeKey};
+pub use diff::{ExcludeError, ExcludeFile, ExcludeKey};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
