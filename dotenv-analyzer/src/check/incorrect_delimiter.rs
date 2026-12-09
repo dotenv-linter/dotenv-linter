@@ -5,19 +5,19 @@ use crate::{LintKind, Warning, remove_invalid_leading_chars};
 
 pub(crate) struct IncorrectDelimiterChecker<'a> {
     template: &'a str,
+    extra_chars: &'a [char],
 }
 
-impl IncorrectDelimiterChecker<'_> {
-    fn message(&self, key: &str) -> String {
-        self.template.replace("{}", key)
-    }
-}
-
-impl Default for IncorrectDelimiterChecker<'_> {
-    fn default() -> Self {
+impl<'a> IncorrectDelimiterChecker<'a> {
+    pub(crate) fn new(extra_chars: &'a [char]) -> Self {
         Self {
             template: "The {} key has incorrect delimiter",
+            extra_chars,
         }
+    }
+
+    fn message(&self, key: &str) -> String {
+        self.template.replace("{}", key)
     }
 }
 
@@ -32,7 +32,7 @@ impl Check for IncorrectDelimiterChecker<'_> {
         if cleaned_key
             .trim()
             .chars()
-            .any(|c| !c.is_alphanumeric() && c != '_')
+            .any(|c| !c.is_alphanumeric() && c != '_' && !self.extra_chars.contains(&c))
         {
             return Some(Warning::new(line.number, self.name(), self.message(key)));
         }
@@ -53,7 +53,7 @@ mod tests {
     #[test]
     fn working_run() {
         check_test(
-            &mut IncorrectDelimiterChecker::default(),
+            &mut IncorrectDelimiterChecker::new(&[]),
             [("FOO_BAR=FOOBAR", None)],
         );
     }
@@ -61,7 +61,7 @@ mod tests {
     #[test]
     fn working_with_digits_run() {
         check_test(
-            &mut IncorrectDelimiterChecker::default(),
+            &mut IncorrectDelimiterChecker::new(&[]),
             [("F100=BAR", None)],
         );
     }
@@ -69,7 +69,7 @@ mod tests {
     #[test]
     fn working_with_export_run() {
         check_test(
-            &mut IncorrectDelimiterChecker::default(),
+            &mut IncorrectDelimiterChecker::new(&[]),
             [("export FOO=BAR", None)],
         );
     }
@@ -77,7 +77,7 @@ mod tests {
     #[test]
     fn incorrect_leading_char() {
         check_test(
-            &mut IncorrectDelimiterChecker::default(),
+            &mut IncorrectDelimiterChecker::new(&[]),
             [("*FOO=BAR", None)],
         );
     }
@@ -85,7 +85,7 @@ mod tests {
     #[test]
     fn incorrect_leading_chars_and_invalid_delimiter() {
         check_test(
-            &mut IncorrectDelimiterChecker::default(),
+            &mut IncorrectDelimiterChecker::new(&[]),
             [(
                 "***F-OOBAR=BAZ",
                 Some("The ***F-OOBAR key has incorrect delimiter"),
@@ -96,7 +96,7 @@ mod tests {
     #[test]
     fn incorrect_ending_delimiter() {
         check_test(
-            &mut IncorrectDelimiterChecker::default(),
+            &mut IncorrectDelimiterChecker::new(&[]),
             [("FOO*=BAR", Some("The FOO* key has incorrect delimiter"))],
         );
     }
@@ -104,7 +104,7 @@ mod tests {
     #[test]
     fn failing_run() {
         check_test(
-            &mut IncorrectDelimiterChecker::default(),
+            &mut IncorrectDelimiterChecker::new(&[]),
             [(
                 "FOO-BAR=FOOBAR",
                 Some("The FOO-BAR key has incorrect delimiter"),
@@ -113,9 +113,39 @@ mod tests {
     }
 
     #[test]
+    fn failing_run_with_dot_by_default() {
+        check_test(
+            &mut IncorrectDelimiterChecker::new(&[]),
+            [(
+                "FOO.BAR=FOOBAR",
+                Some("The FOO.BAR key has incorrect delimiter"),
+            )],
+        );
+    }
+
+    #[test]
+    fn working_with_extra_chars_run() {
+        check_test(
+            &mut IncorrectDelimiterChecker::new(&['.']),
+            [("FOO.BAR=FOOBAR", None)],
+        );
+    }
+
+    #[test]
+    fn failing_with_extra_chars_run() {
+        check_test(
+            &mut IncorrectDelimiterChecker::new(&['.']),
+            [(
+                "FOO.BAR-BAZ=FOOBAR",
+                Some("The FOO.BAR-BAZ key has incorrect delimiter"),
+            )],
+        );
+    }
+
+    #[test]
     fn failing_with_existing_underscores_run() {
         check_test(
-            &mut IncorrectDelimiterChecker::default(),
+            &mut IncorrectDelimiterChecker::new(&[]),
             [(
                 "RAILS_-ENV=development",
                 Some("The RAILS_-ENV key has incorrect delimiter"),
@@ -126,7 +156,7 @@ mod tests {
     #[test]
     fn working_with_existing_underscores_run() {
         check_test(
-            &mut IncorrectDelimiterChecker::default(),
+            &mut IncorrectDelimiterChecker::new(&[]),
             [("RAILS__ENV=development", None)],
         );
     }
@@ -134,7 +164,7 @@ mod tests {
     #[test]
     fn failing_with_whitespace_run() {
         check_test(
-            &mut IncorrectDelimiterChecker::default(),
+            &mut IncorrectDelimiterChecker::new(&[]),
             [(
                 "FOO BAR=FOOBAR",
                 Some("The FOO BAR key has incorrect delimiter"),
@@ -145,7 +175,7 @@ mod tests {
     #[test]
     fn unformatted_run() {
         check_test(
-            &mut IncorrectDelimiterChecker::default(),
+            &mut IncorrectDelimiterChecker::new(&[]),
             [("FOO-BAR", Some("The FOO-BAR key has incorrect delimiter"))],
         );
     }
@@ -153,18 +183,18 @@ mod tests {
     #[test]
     fn trailing_space_run() {
         check_test(
-            &mut IncorrectDelimiterChecker::default(),
+            &mut IncorrectDelimiterChecker::new(&[]),
             [("FOO_BAR =FOOBAR", None)],
         );
     }
 
     #[test]
     fn empty_run() {
-        check_test(&mut IncorrectDelimiterChecker::default(), [("", None)]);
+        check_test(&mut IncorrectDelimiterChecker::new(&[]), [("", None)]);
     }
 
     #[test]
     fn short_run() {
-        check_test(&mut IncorrectDelimiterChecker::default(), [("F=BAR", None)]);
+        check_test(&mut IncorrectDelimiterChecker::new(&[]), [("F=BAR", None)]);
     }
 }

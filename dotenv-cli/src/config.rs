@@ -1,5 +1,6 @@
 use std::{fs, path::Path};
 
+use dotenv_analyzer::Settings;
 use serde::Deserialize;
 
 use crate::Result;
@@ -8,9 +9,39 @@ const FILE_NAME: &str = "dotenv-linter.toml";
 const SUPPORTED_VERSION: u8 = 1;
 
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Config {
     version: u8,
+    #[serde(default)]
+    checks: Checks,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+struct Checks {
+    #[serde(default)]
+    incorrect_delimiter: IncorrectDelimiter,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+struct IncorrectDelimiter {
+    #[serde(default)]
+    extra_chars: Vec<char>,
+}
+
+impl Config {
+    pub(crate) fn incorrect_delimiter_extra_chars(&self) -> &[char] {
+        &self.checks.incorrect_delimiter.extra_chars
+    }
+}
+
+impl<'a> From<&'a Config> for Settings<'a> {
+    fn from(config: &'a Config) -> Self {
+        Self {
+            incorrect_delimiter_extra_chars: config.incorrect_delimiter_extra_chars(),
+        }
+    }
 }
 
 /// Loads and validates the config.
@@ -82,6 +113,53 @@ mod tests {
             .expect("config must be present");
 
         assert_eq!(config.version, SUPPORTED_VERSION);
+    }
+
+    #[test]
+    fn loads_incorrect_delimiter_extra_chars() {
+        let dir = tempdir().expect("create tempdir");
+        write_config(
+            dir.path(),
+            "version = 1\n[checks.incorrect-delimiter]\nextra-chars = [\".\", \"-\"]\n",
+        );
+
+        let config = load(None, dir.path())
+            .expect("valid config must be allowed")
+            .expect("config must be present");
+
+        assert_eq!(
+            config.incorrect_delimiter_extra_chars(),
+            &['.', '-'],
+            "extra chars must be loaded"
+        );
+    }
+
+    #[test]
+    fn incorrect_delimiter_is_optional() {
+        let dir = tempdir().expect("create tempdir");
+        write_config(dir.path(), "version = 1\n");
+
+        let config = load(None, dir.path())
+            .expect("valid config must be allowed")
+            .expect("config must be present");
+
+        assert!(
+            config.incorrect_delimiter_extra_chars().is_empty(),
+            "extra chars must be empty by default"
+        );
+    }
+
+    #[test]
+    fn rejects_multi_character_extra_char() {
+        let dir = tempdir().expect("create tempdir");
+        write_config(
+            dir.path(),
+            "version = 1\n[checks.incorrect-delimiter]\nextra-chars = [\"..\"]\n",
+        );
+
+        let err = load(None, dir.path()).expect_err("multi-character value must fail");
+
+        assert!(err.to_string().contains("invalid config"), "{err}");
     }
 
     #[test]

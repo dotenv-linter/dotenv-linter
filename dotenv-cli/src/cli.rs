@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use clap::{Args, CommandFactory, Parser, Subcommand};
-use dotenv_analyzer::LintKind;
+use dotenv_analyzer::{LintKind, Settings};
 use dotenv_schema::DotEnvSchema;
 
 use crate::{CheckOptions, DiffOptions, FixOptions, Result};
@@ -165,7 +165,8 @@ pub fn run() -> Result<i32> {
 
     let cli = Cli::parse();
     let current_dir = std::env::current_dir()?;
-    let _config = crate::config::load(cli.config.as_deref(), &current_dir)?;
+    let config = crate::config::load(cli.config.as_deref(), &current_dir)?;
+    let settings = config.as_ref().map(Settings::from).unwrap_or_default();
 
     if cli.plain {
         colored::control::set_override(false);
@@ -208,6 +209,7 @@ pub fn run() -> Result<i32> {
                         &common.ignore_checks,
                         cli.quiet,
                         dotenv_schema.as_ref(),
+                        &settings,
                     )
                 }
                 Input::Files => crate::check(
@@ -220,6 +222,7 @@ pub fn run() -> Result<i32> {
                         schema: dotenv_schema,
                     },
                     &current_dir,
+                    &settings,
                 ),
             };
 
@@ -251,7 +254,7 @@ pub fn run() -> Result<i32> {
             let unfixed_warnings = match input {
                 Input::Stdin => {
                     let content = crate::stdin::read()?;
-                    crate::fix_stdin(&content, &common.ignore_checks, cli.quiet)
+                    crate::fix_stdin(&content, &common.ignore_checks, cli.quiet, &settings)
                 }
                 Input::Files => crate::fix(
                     &FixOptions {
@@ -264,6 +267,7 @@ pub fn run() -> Result<i32> {
                         dry_run,
                     },
                     &current_dir,
+                    &settings,
                 )?,
             };
 
