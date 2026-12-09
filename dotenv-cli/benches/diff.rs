@@ -14,7 +14,9 @@ pub fn diff_benchmark(c: &mut Criterion) {
     let env_compare = path.join(".env.compare");
     let opts = dotenv_linter::DiffOptions {
         files: vec![&env, &env_compare],
+        exclude: Vec::new(),
         quiet: false,
+        verbose: false,
         exclude_files: &[],
         exclude_keys: &[],
     };

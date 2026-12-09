@@ -95,6 +95,14 @@ enum Command {
             required = true,
         )]
         files: Vec<PathBuf>,
+
+        /// Files or directories to exclude from comparison
+        #[arg(short = 'e', long, value_name = "PATH")]
+        exclude: Vec<PathBuf>,
+
+        /// Display excluded keys and other additional information
+        #[arg(short, long)]
+        verbose: bool,
     },
 }
 
@@ -273,13 +281,23 @@ pub fn run() -> Result<i32> {
 
             return Ok(if unfixed_warnings == 0 { 0 } else { 1 });
         }
-        Command::Diff { files } => {
+        Command::Diff {
+            files,
+            exclude,
+            verbose,
+        } => {
             ensure_no_stdin("diff", &files).unwrap_or_else(|err| err.exit());
+
+            if verbose && cli.quiet {
+                usage_error("diff", "--quiet and --verbose cannot be used together").exit();
+            }
 
             let total_warnings = crate::diff(
                 &DiffOptions {
                     files: files.iter().collect(),
+                    exclude: exclude.iter().collect(),
                     quiet: cli.quiet,
+                    verbose,
                     exclude_files: config.as_ref().map_or(&[], |config| config.exclude_files()),
                     exclude_keys: config.as_ref().map_or(&[], |config| config.exclude_keys()),
                 },

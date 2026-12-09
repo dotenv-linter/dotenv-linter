@@ -1,4 +1,7 @@
-use std::{collections::HashSet, path::PathBuf};
+use std::{
+    collections::{BTreeSet, HashSet},
+    path::PathBuf,
+};
 
 use dotenv_analyzer::{LintKind, Settings, Warning};
 use dotenv_core::LineEntry;
@@ -272,7 +275,9 @@ fn file_content(lines: &[LineEntry]) -> String {
 
 pub struct DiffOptions<'a> {
     pub files: Vec<&'a PathBuf>,
+    pub exclude: Vec<&'a PathBuf>,
     pub quiet: bool,
+    pub verbose: bool,
     pub exclude_files: &'a [ExcludeFile],
     pub exclude_keys: &'a [ExcludeKey],
 }
@@ -281,6 +286,7 @@ pub struct DiffOptions<'a> {
 pub fn diff(opts: &DiffOptions, current_dir: &PathBuf) -> Result<usize> {
     let files: Vec<_> = dotenv_finder::FinderBuilder::new(current_dir)
         .with_paths(&opts.files)
+        .exclude(&opts.exclude)
         .build()
         .find()
         .into_iter()
@@ -291,7 +297,7 @@ pub fn diff(opts: &DiffOptions, current_dir: &PathBuf) -> Result<usize> {
                 .any(|exclude| exclude.matches_path(&file.path, current_dir))
         })
         .collect();
-    let output = DiffOutput::new(opts.quiet);
+    let output = DiffOutput::new(opts.quiet, opts.verbose);
 
     if files.len() < 2 {
         output.print_nothing_to_compare();
@@ -311,6 +317,7 @@ pub fn diff(opts: &DiffOptions, current_dir: &PathBuf) -> Result<usize> {
             .filter(|exclude| exclude.matches_path(&fe.path, current_dir))
             .collect();
         let mut keys: Vec<String> = Vec::new();
+        let mut file_ignored_keys: BTreeSet<String> = BTreeSet::new();
 
         for line in lines {
             if let Some(key) = line.get_key() {
@@ -321,12 +328,15 @@ pub fn diff(opts: &DiffOptions, current_dir: &PathBuf) -> Result<usize> {
                     .any(|exclude| exclude.matches_key(&key))
                 {
                     ignored_keys.insert(key.clone());
+                    file_ignored_keys.insert(key.clone());
                 }
 
                 all_keys.insert(key.clone());
                 keys.push(key);
             }
         }
+
+        output.print_ignored_keys(&fe.path, &file_ignored_keys);
 
         let file_to_compare: DiffFileType = DiffFileType::new(fe.path, keys);
 

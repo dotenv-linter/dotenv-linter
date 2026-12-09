@@ -148,3 +148,64 @@ fn excludes_files_with_a_glob() {
         expected_output,
     );
 }
+
+#[test]
+fn excludes_files_from_diff_with_the_exclude_option() {
+    let test_dir = TestDir::new();
+    let testfile_one = test_dir.create_testfile(".env1", "FOO=abc");
+    let testfile_two = test_dir.create_testfile(".env2", "FOO=abc");
+    let testfile_local = test_dir.create_testfile(".env.local", "FOO=abc\nBAR=def");
+    let expected_output = "Comparing .env1\nComparing .env2\nNo difference found\n";
+
+    test_dir.test_command_success_with_args(
+        [
+            "diff",
+            testfile_one.as_str(),
+            testfile_two.as_str(),
+            testfile_local.as_str(),
+            "--exclude",
+            testfile_local.as_str(),
+        ],
+        expected_output,
+    );
+}
+
+#[test]
+fn verbose_mode_prints_ignored_keys() {
+    let test_dir = TestDir::new();
+    test_dir.create_testfile(
+        "dotenv-linter.toml",
+        "version = 1\n\n[[diff.exclude-keys]]\npath = \".env1\"\nkeys = [\"BAR\", \"^MOCK_.*$\"]\n",
+    );
+    let testfile_one = test_dir.create_testfile(".env1", "FOO=abc\nBAR=def\nMOCK_API=1");
+    let testfile_two = test_dir.create_testfile(".env2", "FOO=abc");
+    let expected_output = "Comparing .env1\nIgnored 2 keys in .env1: BAR, MOCK_API\nComparing .env2\nNo difference found\n";
+
+    test_dir.test_command_success_with_args(
+        [
+            "diff",
+            "--verbose",
+            testfile_one.as_str(),
+            testfile_two.as_str(),
+        ],
+        expected_output,
+    );
+}
+
+#[test]
+fn verbose_mode_is_silent_without_ignored_keys() {
+    let test_dir = TestDir::new();
+    let testfile_one = test_dir.create_testfile(".env1", "FOO=abc");
+    let testfile_two = test_dir.create_testfile(".env2", "FOO=abc");
+    let expected_output = "Comparing .env1\nComparing .env2\nNo difference found\n";
+
+    test_dir.test_command_success_with_args(
+        [
+            "diff",
+            "--verbose",
+            testfile_one.as_str(),
+            testfile_two.as_str(),
+        ],
+        expected_output,
+    );
+}
