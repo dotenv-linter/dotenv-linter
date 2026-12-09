@@ -275,10 +275,9 @@ fn file_content(lines: &[LineEntry]) -> String {
 
 pub struct DiffOptions<'a> {
     pub files: Vec<&'a PathBuf>,
-    pub exclude: Vec<&'a PathBuf>,
     pub quiet: bool,
     pub verbose: bool,
-    pub exclude_files: &'a [ExcludeFile],
+    pub exclude: &'a [ExcludeFile],
     pub exclude_keys: &'a [ExcludeKey],
 }
 
@@ -286,13 +285,12 @@ pub struct DiffOptions<'a> {
 pub fn diff(opts: &DiffOptions, current_dir: &PathBuf) -> Result<usize> {
     let files: Vec<_> = dotenv_finder::FinderBuilder::new(current_dir)
         .with_paths(&opts.files)
-        .exclude(&opts.exclude)
         .build()
         .find()
         .into_iter()
         .filter(|(file, _)| {
             !opts
-                .exclude_files
+                .exclude
                 .iter()
                 .any(|exclude| exclude.matches_path(&file.path, current_dir))
         })

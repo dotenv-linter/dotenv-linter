@@ -33,7 +33,7 @@ struct RawConfig {
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 struct RawDiff {
     #[serde(default)]
-    exclude_files: Vec<String>,
+    exclude: Vec<String>,
     #[serde(default)]
     exclude_keys: Vec<RawExcludeKey>,
 }
@@ -47,7 +47,7 @@ struct RawExcludeKey {
 
 #[derive(Debug)]
 struct DiffConfig {
-    exclude_files: Vec<ExcludeFile>,
+    exclude: Vec<ExcludeFile>,
     exclude_keys: Vec<ExcludeKey>,
 }
 
@@ -67,8 +67,8 @@ impl TryFrom<RawDiff> for DiffConfig {
     type Error = String;
 
     fn try_from(raw: RawDiff) -> std::result::Result<Self, Self::Error> {
-        let exclude_files = raw
-            .exclude_files
+        let exclude = raw
+            .exclude
             .iter()
             .map(|path| ExcludeFile::new(path))
             .collect::<std::result::Result<Vec<_>, _>>()?;
@@ -79,7 +79,7 @@ impl TryFrom<RawDiff> for DiffConfig {
             .collect::<std::result::Result<Vec<_>, _>>()?;
 
         Ok(Self {
-            exclude_files,
+            exclude,
             exclude_keys,
         })
     }
@@ -112,8 +112,8 @@ impl Config {
         &self.checks.incorrect_delimiter.extra_chars
     }
 
-    pub(crate) fn exclude_files(&self) -> &[ExcludeFile] {
-        &self.diff.exclude_files
+    pub(crate) fn exclude(&self) -> &[ExcludeFile] {
+        &self.diff.exclude
     }
 
     pub(crate) fn exclude_keys(&self) -> &[ExcludeKey] {
@@ -324,7 +324,7 @@ mod tests {
             r#"version = 1
 
 [diff]
-exclude-files = [".env.local"]
+exclude = [".env.local"]
 
 [[diff.exclude-keys]]
 path = ".env.staging"
@@ -336,8 +336,8 @@ keys = ["EXCLUDED_1", "^EXCLUDED_.*$"]
             .expect("valid config must be allowed")
             .expect("config must be present");
 
-        assert_eq!(config.exclude_files().len(), 1);
-        assert!(config.exclude_files()[0].matches_path(Path::new(".env.local"), dir.path()));
+        assert_eq!(config.exclude().len(), 1);
+        assert!(config.exclude()[0].matches_path(Path::new(".env.local"), dir.path()));
 
         assert_eq!(config.exclude_keys().len(), 1);
         assert!(config.exclude_keys()[0].matches_path(Path::new(".env.staging"), dir.path()));
@@ -354,17 +354,14 @@ keys = ["EXCLUDED_1", "^EXCLUDED_.*$"]
             .expect("valid config must be allowed")
             .expect("config must be present");
 
-        assert!(config.exclude_files().is_empty());
+        assert!(config.exclude().is_empty());
         assert!(config.exclude_keys().is_empty());
     }
 
     #[test]
     fn rejects_invalid_exclude_patterns() {
         let dir = tempdir().expect("create tempdir");
-        write_config(
-            dir.path(),
-            "version = 1\n\n[diff]\nexclude-files = [\"[\"]\n",
-        );
+        write_config(dir.path(), "version = 1\n\n[diff]\nexclude = [\"[\"]\n");
 
         let err = load(None, dir.path()).expect_err("invalid glob must fail");
         assert!(err.to_string().contains("invalid path pattern"), "{err}");

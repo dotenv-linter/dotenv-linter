@@ -4,7 +4,7 @@ use clap::{Args, CommandFactory, Parser, Subcommand};
 use dotenv_analyzer::{LintKind, Settings};
 use dotenv_schema::DotEnvSchema;
 
-use crate::{CheckOptions, DiffOptions, FixOptions, Result};
+use crate::{CheckOptions, DiffOptions, ExcludeFile, FixOptions, Result};
 
 const HELP_TEMPLATE: &str = "
 {before-help}{name} {version}
@@ -96,7 +96,7 @@ enum Command {
         )]
         files: Vec<PathBuf>,
 
-        /// Files or directories to exclude from comparison
+        /// Exact files or directories to exclude from comparison
         #[arg(short = 'e', long, value_name = "PATH")]
         exclude: Vec<PathBuf>,
 
@@ -292,13 +292,21 @@ pub fn run() -> Result<i32> {
                 usage_error("diff", "--quiet and --verbose cannot be used together").exit();
             }
 
+            let mut excludes = config
+                .as_ref()
+                .map_or_else(Vec::new, |config| config.exclude().to_vec());
+            excludes.extend(
+                exclude
+                    .iter()
+                    .map(|path| ExcludeFile::exact(path, &current_dir)),
+            );
+
             let total_warnings = crate::diff(
                 &DiffOptions {
                     files: files.iter().collect(),
-                    exclude: exclude.iter().collect(),
                     quiet: cli.quiet,
                     verbose,
-                    exclude_files: config.as_ref().map_or(&[], |config| config.exclude_files()),
+                    exclude: &excludes,
                     exclude_keys: config.as_ref().map_or(&[], |config| config.exclude_keys()),
                 },
                 &current_dir,

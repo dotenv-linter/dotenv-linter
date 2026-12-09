@@ -9,7 +9,7 @@ const MATCH_OPTIONS: MatchOptions = MatchOptions {
     require_literal_leading_dot: false,
 };
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct PathPattern(Pattern);
 
 impl PathPattern {
@@ -44,22 +44,55 @@ impl PathPattern {
     }
 }
 
-/// A glob that excludes a whole file from the `diff` command.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
+enum PathMatcher {
+    Glob(PathPattern),
+    Exact(PathBuf),
+}
+
+/// A path excluded from the `diff` command.
+///
+/// Config entries are glob patterns. Entries from the command line are exact
+/// paths, and a directory also excludes everything inside it.
+#[derive(Clone, Debug)]
 pub struct ExcludeFile {
-    path: PathPattern,
+    matcher: PathMatcher,
 }
 
 impl ExcludeFile {
-    pub fn new(path: &str) -> Result<Self, String> {
+    pub fn new(pattern: &str) -> Result<Self, String> {
         Ok(Self {
-            path: PathPattern::new(path)?,
+            matcher: PathMatcher::Glob(PathPattern::new(pattern)?),
         })
     }
 
-    /// Checks the path against the glob, both as given and as an absolute path.
+    /// Builds an exact-path matcher for a path passed via `--exclude`.
+    pub fn exact(path: &Path, current_dir: &Path) -> Self {
+        let absolute = current_dir.join(path);
+        let path = absolute.canonicalize().unwrap_or(absolute);
+
+        Self {
+            matcher: PathMatcher::Exact(path),
+        }
+    }
+
+    /// Checks the path against the matcher, both as given and as an absolute path.
     pub fn matches_path(&self, path: &Path, current_dir: &Path) -> bool {
-        self.path.matches(path, current_dir)
+        match &self.matcher {
+            PathMatcher::Glob(pattern) => pattern.matches(path, current_dir),
+            PathMatcher::Exact(exact) => {
+                let absolute = current_dir.join(path);
+
+                [
+                    Some(path.to_path_buf()),
+                    Some(absolute.clone()),
+                    absolute.canonicalize().ok(),
+                ]
+                .into_iter()
+                .flatten()
+                .any(|candidate| candidate.starts_with(exact))
+            }
+        }
     }
 }
 
@@ -159,6 +192,24 @@ mod tests {
 
         assert!(exclude.matches_path(Path::new("environments/prod/.env"), current_dir));
         assert!(!exclude.matches_path(Path::new("other/prod/.env"), current_dir));
+    }
+
+    #[test]
+    fn exact_exclude_matches_file_and_directory() {
+        let current_dir = Path::new("/project");
+        let file = ExcludeFile::exact(Path::new("/project/.env.local"), current_dir);
+        let dir = ExcludeFile::exact(Path::new("/project/vendor"), current_dir);
+        let relative_dir = ExcludeFile::exact(Path::new("vendor"), current_dir);
+        let glob_like = ExcludeFile::exact(Path::new("/project/.env*"), current_dir);
+
+        assert!(file.matches_path(Path::new(".env.local"), current_dir));
+        assert!(!file.matches_path(Path::new(".env.local.example"), current_dir));
+
+        assert!(dir.matches_path(Path::new("vendor/.env"), current_dir));
+        assert!(!dir.matches_path(Path::new("vendor2/.env"), current_dir));
+        assert!(relative_dir.matches_path(Path::new("vendor/.env"), current_dir));
+
+        assert!(!glob_like.matches_path(Path::new(".env.local"), current_dir));
     }
 
     #[test]

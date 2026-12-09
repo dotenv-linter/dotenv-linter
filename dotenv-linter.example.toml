@@ -14,10 +14,11 @@ extra-chars = []
 
 # Exclusions for the `diff` command.
 #
-# `exclude-files` contains glob patterns for files to skip entirely. Paths are
+# `exclude` contains glob patterns for files to skip entirely. Paths are
 # relative to the current directory; absolute paths are supported too.
+# Entries passed via `--exclude PATH` are merged with this list.
 [diff]
-exclude-files = []
+exclude = []
 
 # Keys to ignore when comparing matching files. `path` is a glob, and `keys`
 # contains regular expressions matched against the whole key.

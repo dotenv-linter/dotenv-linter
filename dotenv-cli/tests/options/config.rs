@@ -93,7 +93,7 @@ fn rejects_invalid_exclude_pattern() {
     let testdir = TestDir::new();
     testdir.create_testfile(
         "dotenv-linter.toml",
-        "version = 1\n\n[diff]\nexclude-files = [\"[\"]\n",
+        "version = 1\n\n[diff]\nexclude = [\"[\"]\n",
     );
     let testfile = testdir.create_testfile(".env", "FOO=BAR\n");
     let args = ["check", testfile.as_str()];
