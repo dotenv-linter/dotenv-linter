@@ -34,14 +34,14 @@ pub trait Check {
 // Checklist for checks which needs to know of only a single line
 fn checklist<'a>(
     schema: Option<&'a DotEnvSchema>,
-    extra_chars: &'a [char],
+    settings: &Settings<'a>,
 ) -> Vec<Box<dyn Check + 'a>> {
     vec![
         Box::<duplicated_key::DuplicatedKeyChecker>::default(),
         Box::<ending_blank_line::EndingBlankLineChecker>::default(),
         Box::<extra_blank_line::ExtraBlankLineChecker>::default(),
         Box::new(incorrect_delimiter::IncorrectDelimiterChecker::new(
-            extra_chars,
+            settings.incorrect_delimiter_extra_chars,
         )),
         Box::<invisible_character::InvisibleCharacterChecker>::default(),
         Box::<key_without_value::KeyWithoutValueChecker>::default(),
@@ -71,7 +71,7 @@ pub fn check_with_settings(
     schema: Option<&DotEnvSchema>,
     settings: &Settings<'_>,
 ) -> Vec<Warning> {
-    let mut checks = checklist(schema, settings.incorrect_delimiter_extra_chars);
+    let mut checks = checklist(schema, settings);
 
     // Skip checks with the --skip argument (globally)
     checks.retain(|c| !skip_checks.contains(&c.name()));

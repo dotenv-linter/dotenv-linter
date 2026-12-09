@@ -43,7 +43,7 @@ trait Fix {
 }
 
 // Fix order matters
-fn fixlist<'a>(extra_chars: &'a [char]) -> Vec<Box<dyn Fix + 'a>> {
+fn fixlist<'a>(settings: &Settings<'a>) -> Vec<Box<dyn Fix + 'a>> {
     vec![
         // At first we run the fixers that handle a single line entry (they use default
         // implementation of the fix_warnings() function)
@@ -55,7 +55,7 @@ fn fixlist<'a>(extra_chars: &'a [char]) -> Vec<Box<dyn Fix + 'a>> {
         Box::<value_without_quotes::ValueWithoutQuotesFixer>::default(),
         Box::<quote_character::QuoteCharacterFixer>::default(),
         Box::new(incorrect_delimiter::IncorrectDelimiterFixer::new(
-            extra_chars,
+            settings.incorrect_delimiter_extra_chars,
         )),
         Box::<extra_blank_line::ExtraBlankLineFixer>::default(),
         Box::<substitution_key::SubstitutionKeyFixer>::default(),
@@ -79,7 +79,7 @@ pub fn fix_with_settings(
     if warnings.is_empty() {
         return 0;
     }
-    let mut fixes = fixlist(settings.incorrect_delimiter_extra_chars);
+    let mut fixes = fixlist(settings);
 
     // Skip fixes for checks in --skip argument (globally)
     fixes.retain(|f| !skip_checks.contains(&f.name()));

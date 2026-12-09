@@ -13,12 +13,6 @@ impl<'a> IncorrectDelimiterFixer<'a> {
     }
 }
 
-impl Default for IncorrectDelimiterFixer<'_> {
-    fn default() -> Self {
-        Self::new(&[])
-    }
-}
-
 impl Fix for IncorrectDelimiterFixer<'_> {
     fn name(&self) -> LintKind {
         LintKind::IncorrectDelimiter
@@ -48,7 +42,7 @@ mod tests {
 
     #[test]
     fn fix_line_test() {
-        let fixer = IncorrectDelimiterFixer::default();
+        let fixer = IncorrectDelimiterFixer::new(&[]);
         let mut line = line_entry(1, 1, "RAILS-ENV=development");
 
         assert_eq!(Some(()), fixer.fix_line(&mut line));
@@ -57,7 +51,7 @@ mod tests {
 
     #[test]
     fn fix_line_with_invalid_prefix_test() {
-        let fixer = IncorrectDelimiterFixer::default();
+        let fixer = IncorrectDelimiterFixer::new(&[]);
         let mut line = line_entry(1, 1, "**RAILS-ENV=development");
 
         assert_eq!(Some(()), fixer.fix_line(&mut line));
@@ -66,7 +60,7 @@ mod tests {
 
     #[test]
     fn fix_line_with_invalid_suffix_test() {
-        let fixer = IncorrectDelimiterFixer::default();
+        let fixer = IncorrectDelimiterFixer::new(&[]);
         let mut line = line_entry(1, 1, "RAILS-ENV--=development");
 
         assert_eq!(Some(()), fixer.fix_line(&mut line));
@@ -75,7 +69,7 @@ mod tests {
 
     #[test]
     fn fix_warnings_test() {
-        let fixer = IncorrectDelimiterFixer::default();
+        let fixer = IncorrectDelimiterFixer::new(&[]);
         let mut lines = vec![
             line_entry(1, 3, "RAILS-ENV=development"),
             line_entry(2, 3, "RAILS_ENV=true"),
@@ -89,7 +83,7 @@ mod tests {
 
     #[test]
     fn fix_line_with_existing_underscores_test() {
-        let fixer = IncorrectDelimiterFixer::default();
+        let fixer = IncorrectDelimiterFixer::new(&[]);
         let mut line = line_entry(1, 1, "RAILS_-ENV=development");
 
         assert_eq!(Some(()), fixer.fix_line(&mut line));
