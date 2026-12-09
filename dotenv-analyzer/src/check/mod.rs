@@ -61,14 +61,6 @@ pub fn check(
     lines: &[LineEntry],
     skip_checks: &[LintKind],
     schema: Option<&DotEnvSchema>,
-) -> Vec<Warning> {
-    check_with_settings(lines, skip_checks, schema, &Settings::default())
-}
-
-pub fn check_with_settings(
-    lines: &[LineEntry],
-    skip_checks: &[LintKind],
-    schema: Option<&DotEnvSchema>,
     settings: &Settings<'_>,
 ) -> Vec<Warning> {
     let mut checks = checklist(schema, settings);
@@ -125,7 +117,10 @@ mod tests {
         let empty: Vec<LineEntry> = Vec::new();
         let expected: Vec<Warning> = Vec::new();
         let skip_checks: Vec<LintKind> = Vec::new();
-        assert_eq!(expected, check(&empty, &skip_checks, None));
+        assert_eq!(
+            expected,
+            check(&empty, &skip_checks, None, &Settings::default())
+        );
     }
 
     #[test]
@@ -133,7 +128,10 @@ mod tests {
         let lines: Vec<LineEntry> = vec![blank_line_entry(1, 1)];
         let expected: Vec<Warning> = Vec::new();
         let skip_checks: Vec<LintKind> = Vec::new();
-        assert_eq!(expected, check(&lines, &skip_checks, None));
+        assert_eq!(
+            expected,
+            check(&lines, &skip_checks, None, &Settings::default())
+        );
     }
 
     #[test]
@@ -144,7 +142,10 @@ mod tests {
         ];
         let expected: Vec<Warning> = Vec::new();
         let skip_checks: Vec<LintKind> = Vec::new();
-        assert_eq!(expected, check(&lines, &skip_checks, None));
+        assert_eq!(
+            expected,
+            check(&lines, &skip_checks, None, &Settings::default())
+        );
     }
 
     #[test]
@@ -152,7 +153,10 @@ mod tests {
         let lines: Vec<LineEntry> = vec![line_entry(1, 2, "FOO=BAR"), blank_line_entry(2, 2)];
         let expected: Vec<Warning> = Vec::new();
         let skip_checks: Vec<LintKind> = Vec::new();
-        assert_eq!(expected, check(&lines, &skip_checks, None));
+        assert_eq!(
+            expected,
+            check(&lines, &skip_checks, None, &Settings::default())
+        );
     }
 
     #[test]
@@ -166,7 +170,10 @@ mod tests {
         let lines: Vec<LineEntry> = vec![line, blank_line_entry(2, 2)];
         let expected: Vec<Warning> = vec![warning];
         let skip_checks: Vec<LintKind> = Vec::new();
-        assert_eq!(expected, check(&lines, &skip_checks, None));
+        assert_eq!(
+            expected,
+            check(&lines, &skip_checks, None, &Settings::default())
+        );
     }
 
     #[test]
@@ -180,7 +187,10 @@ mod tests {
         let lines: Vec<LineEntry> = vec![line];
         let expected: Vec<Warning> = vec![warning];
         let skip_checks: Vec<LintKind> = Vec::new();
-        assert_eq!(expected, check(&lines, &skip_checks, None));
+        assert_eq!(
+            expected,
+            check(&lines, &skip_checks, None, &Settings::default())
+        );
     }
 
     #[test]
@@ -196,7 +206,10 @@ mod tests {
         let expected: Vec<Warning> = vec![warning];
         let skip_checks = vec![LintKind::KeyWithoutValue, LintKind::UnorderedKey];
 
-        assert_eq!(expected, check(&lines, &skip_checks, None));
+        assert_eq!(
+            expected,
+            check(&lines, &skip_checks, None, &Settings::default())
+        );
     }
 
     #[test]
@@ -206,7 +219,10 @@ mod tests {
         let expected: Vec<Warning> = Vec::new();
         let skip_checks = vec![LintKind::KeyWithoutValue, LintKind::EndingBlankLine];
 
-        assert_eq!(expected, check(&lines, &skip_checks, None));
+        assert_eq!(
+            expected,
+            check(&lines, &skip_checks, None, &Settings::default())
+        );
     }
 
     #[test]
@@ -223,7 +239,10 @@ mod tests {
         let expected: Vec<Warning> = vec![warning];
         let skip_checks = vec![LintKind::UnorderedKey];
 
-        assert_eq!(expected, check(&lines, &skip_checks, None));
+        assert_eq!(
+            expected,
+            check(&lines, &skip_checks, None, &Settings::default())
+        );
     }
 
     #[test]
@@ -239,7 +258,10 @@ mod tests {
         let lines: Vec<LineEntry> = vec![line1, line2, line3, blank_line_entry(4, 4)];
         let expected: Vec<Warning> = vec![warning];
         let skip_checks = vec![LintKind::KeyWithoutValue, LintKind::UnorderedKey];
-        assert_eq!(expected, check(&lines, &skip_checks, None));
+        assert_eq!(
+            expected,
+            check(&lines, &skip_checks, None, &Settings::default())
+        );
     }
 
     #[test]
@@ -261,7 +283,10 @@ mod tests {
         let expected: Vec<Warning> = vec![warning];
         let skip_checks: Vec<LintKind> = Vec::new();
 
-        assert_eq!(expected, check(&lines, &skip_checks, None));
+        assert_eq!(
+            expected,
+            check(&lines, &skip_checks, None, &Settings::default())
+        );
     }
 
     #[test]
@@ -276,7 +301,10 @@ mod tests {
         let expected: Vec<Warning> = vec![warning];
         let skip_checks: Vec<LintKind> = Vec::new();
 
-        assert_eq!(expected, check(&lines, &skip_checks, None));
+        assert_eq!(
+            expected,
+            check(&lines, &skip_checks, None, &Settings::default())
+        );
     }
 
     #[test]
@@ -294,7 +322,10 @@ mod tests {
         let expected: Vec<Warning> = Vec::new();
         let skip_checks: Vec<LintKind> = Vec::new();
 
-        assert_eq!(expected, check(&line_entries, &skip_checks, None));
+        assert_eq!(
+            expected,
+            check(&line_entries, &skip_checks, None, &Settings::default())
+        );
     }
 
     mod schema {
@@ -302,7 +333,7 @@ mod tests {
         use dotenv_schema::DotEnvSchema;
         use regex::Regex;
 
-        use crate::{LintKind, Warning, tests::line_entry};
+        use crate::{LintKind, Settings, Warning, tests::line_entry};
 
         fn load_schema() -> Result<DotEnvSchema, std::io::Error> {
             let json = r#"{
@@ -340,7 +371,7 @@ mod tests {
             let skip_checks: Vec<LintKind> = Vec::new();
             assert_eq!(
                 expected,
-                crate::check::check(&lines, &skip_checks, Some(&schema))
+                crate::check::check(&lines, &skip_checks, Some(&schema), &Settings::default())
             );
         }
 
@@ -356,7 +387,7 @@ mod tests {
             let skip_checks: Vec<LintKind> = Vec::new();
             assert_eq!(
                 expected,
-                crate::check::check(&lines, &skip_checks, Some(&schema))
+                crate::check::check(&lines, &skip_checks, Some(&schema), &Settings::default())
             );
         }
 
@@ -369,7 +400,7 @@ mod tests {
             let skip_checks: Vec<LintKind> = Vec::new();
             assert_eq!(
                 expected,
-                crate::check::check(&lines, &skip_checks, Some(&schema))
+                crate::check::check(&lines, &skip_checks, Some(&schema), &Settings::default())
             );
         }
 
@@ -382,7 +413,7 @@ mod tests {
 
             assert_eq!(
                 expected,
-                crate::check::check(&lines, &skip_checks, Some(&schema))
+                crate::check::check(&lines, &skip_checks, Some(&schema), &Settings::default())
             );
         }
 
@@ -398,7 +429,7 @@ mod tests {
             let skip_checks: Vec<LintKind> = Vec::new();
             assert_eq!(
                 expected,
-                crate::check::check(&lines, &skip_checks, Some(&schema))
+                crate::check::check(&lines, &skip_checks, Some(&schema), &Settings::default())
             );
         }
 
@@ -414,7 +445,7 @@ mod tests {
             let skip_checks: Vec<LintKind> = Vec::new();
             assert_eq!(
                 expected,
-                crate::check::check(&lines, &skip_checks, Some(&schema))
+                crate::check::check(&lines, &skip_checks, Some(&schema), &Settings::default())
             );
         }
 
@@ -426,7 +457,7 @@ mod tests {
             let skip_checks: Vec<LintKind> = Vec::new();
             assert_eq!(
                 expected,
-                crate::check::check(&lines, &skip_checks, Some(&schema))
+                crate::check::check(&lines, &skip_checks, Some(&schema), &Settings::default())
             );
         }
 
@@ -438,7 +469,7 @@ mod tests {
             let skip_checks: Vec<LintKind> = Vec::new();
             assert_eq!(
                 expected,
-                crate::check::check(&lines, &skip_checks, Some(&schema))
+                crate::check::check(&lines, &skip_checks, Some(&schema), &Settings::default())
             );
         }
 
@@ -454,7 +485,7 @@ mod tests {
             let skip_checks: Vec<LintKind> = Vec::new();
             assert_eq!(
                 expected,
-                crate::check::check(&lines, &skip_checks, Some(&schema))
+                crate::check::check(&lines, &skip_checks, Some(&schema), &Settings::default())
             );
         }
 
@@ -466,7 +497,7 @@ mod tests {
             let skip_checks: Vec<LintKind> = Vec::new();
             assert_eq!(
                 expected,
-                crate::check::check(&lines, &skip_checks, Some(&schema))
+                crate::check::check(&lines, &skip_checks, Some(&schema), &Settings::default())
             );
         }
 
@@ -482,7 +513,7 @@ mod tests {
             let skip_checks: Vec<LintKind> = Vec::new();
             assert_eq!(
                 expected,
-                crate::check::check(&lines, &skip_checks, Some(&schema))
+                crate::check::check(&lines, &skip_checks, Some(&schema), &Settings::default())
             );
         }
 
@@ -494,7 +525,7 @@ mod tests {
             let skip_checks: Vec<LintKind> = Vec::new();
             assert_eq!(
                 expected,
-                crate::check::check(&lines, &skip_checks, Some(&schema))
+                crate::check::check(&lines, &skip_checks, Some(&schema), &Settings::default())
             );
         }
 
@@ -510,7 +541,7 @@ mod tests {
             let skip_checks: Vec<LintKind> = Vec::new();
             assert_eq!(
                 expected,
-                crate::check::check(&lines, &skip_checks, Some(&schema))
+                crate::check::check(&lines, &skip_checks, Some(&schema), &Settings::default())
             );
         }
 
@@ -523,7 +554,7 @@ mod tests {
             let skip_checks: Vec<LintKind> = Vec::new();
             assert_eq!(
                 expected,
-                crate::check::check(&lines, &skip_checks, Some(&schema))
+                crate::check::check(&lines, &skip_checks, Some(&schema), &Settings::default())
             );
         }
 
@@ -540,7 +571,7 @@ mod tests {
             let skip_checks: Vec<LintKind> = Vec::new();
             assert_eq!(
                 expected,
-                crate::check::check(&lines, &skip_checks, Some(&schema))
+                crate::check::check(&lines, &skip_checks, Some(&schema), &Settings::default())
             );
         }
 
@@ -554,7 +585,7 @@ mod tests {
             let skip_checks: Vec<LintKind> = Vec::new();
             assert_eq!(
                 expected,
-                crate::check::check(&lines, &skip_checks, Some(&schema))
+                crate::check::check(&lines, &skip_checks, Some(&schema), &Settings::default())
             );
         }
 
@@ -572,7 +603,7 @@ mod tests {
             let skip_checks: Vec<LintKind> = Vec::new();
             assert_eq!(
                 expected,
-                crate::check::check(&lines, &skip_checks, Some(&schema))
+                crate::check::check(&lines, &skip_checks, Some(&schema), &Settings::default())
             );
         }
 
@@ -584,7 +615,7 @@ mod tests {
             let skip_checks: Vec<LintKind> = Vec::new();
             assert_eq!(
                 expected,
-                crate::check::check(&lines, &skip_checks, Some(&schema))
+                crate::check::check(&lines, &skip_checks, Some(&schema), &Settings::default())
             );
         }
 
@@ -600,7 +631,7 @@ mod tests {
             let skip_checks: Vec<LintKind> = Vec::new();
             assert_eq!(
                 expected,
-                crate::check::check(&lines, &skip_checks, Some(&schema))
+                crate::check::check(&lines, &skip_checks, Some(&schema), &Settings::default())
             );
         }
     }

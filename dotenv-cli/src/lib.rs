@@ -29,15 +29,7 @@ pub struct CheckOptions<'a> {
     pub schema: Option<DotEnvSchema>,
 }
 
-pub fn check(opts: &CheckOptions, current_dir: &PathBuf) -> usize {
-    check_with_settings(opts, current_dir, &Settings::default())
-}
-
-pub(crate) fn check_with_settings(
-    opts: &CheckOptions,
-    current_dir: &PathBuf,
-    settings: &Settings<'_>,
-) -> usize {
+pub fn check(opts: &CheckOptions, current_dir: &PathBuf, settings: &Settings<'_>) -> usize {
     let files = dotenv_finder::FinderBuilder::new(current_dir)
         .with_paths(&opts.files)
         .exclude(&opts.exclude)
@@ -95,8 +87,7 @@ fn check_files(
         .fold(0, |acc, (index, (fe, lines))| {
             output.print_processing_info(&fe);
 
-            let warnings =
-                dotenv_analyzer::check_with_settings(&lines, ignore_checks, schema, settings);
+            let warnings = dotenv_analyzer::check(&lines, ignore_checks, schema, settings);
             output.print_warnings(&fe, &warnings, index);
             acc + warnings.len()
         });
@@ -115,15 +106,7 @@ pub struct FixOptions<'a> {
     pub dry_run: bool,
 }
 
-pub fn fix(opts: &FixOptions, current_dir: &PathBuf) -> Result<usize> {
-    fix_with_settings(opts, current_dir, &Settings::default())
-}
-
-pub(crate) fn fix_with_settings(
-    opts: &FixOptions,
-    current_dir: &PathBuf,
-    settings: &Settings<'_>,
-) -> Result<usize> {
+pub fn fix(opts: &FixOptions, current_dir: &PathBuf, settings: &Settings<'_>) -> Result<usize> {
     let files = dotenv_finder::FinderBuilder::new(current_dir)
         .with_paths(&opts.files)
         .exclude(&opts.exclude)
@@ -226,11 +209,11 @@ fn fix_lines(
     ignore_checks: &[LintKind],
     settings: &Settings<'_>,
 ) -> FixedFile {
-    let warnings = dotenv_analyzer::check_with_settings(lines, ignore_checks, None, settings);
+    let warnings = dotenv_analyzer::check(lines, ignore_checks, None, settings);
     let original_content = file_content(lines);
 
     if !warnings.is_empty() {
-        let _ = dotenv_analyzer::fix_with_settings(&warnings, lines, ignore_checks, settings);
+        let _ = dotenv_analyzer::fix(&warnings, lines, ignore_checks, settings);
     }
 
     let content = file_content(lines);
@@ -241,7 +224,7 @@ fn fix_lines(
     let remaining = if warnings.is_empty() {
         Vec::new()
     } else if changed {
-        dotenv_analyzer::check_with_settings(
+        dotenv_analyzer::check(
             &dotenv_finder::parse(&content),
             ignore_checks,
             None,

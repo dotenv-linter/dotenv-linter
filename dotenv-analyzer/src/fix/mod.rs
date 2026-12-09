@@ -66,11 +66,7 @@ fn fixlist<'a>(settings: &Settings<'a>) -> Vec<Box<dyn Fix + 'a>> {
     ]
 }
 
-pub fn fix(warnings: &[Warning], lines: &mut Vec<LineEntry>, skip_checks: &[LintKind]) -> usize {
-    fix_with_settings(warnings, lines, skip_checks, &Settings::default())
-}
-
-pub fn fix_with_settings(
+pub fn fix(
     warnings: &[Warning],
     lines: &mut Vec<LineEntry>,
     skip_checks: &[LintKind],
@@ -119,7 +115,7 @@ mod tests {
     fn run_with_empty_warnings_test() {
         let mut lines = vec![line_entry(1, 2, "A=B"), blank_line_entry(2, 2)];
 
-        assert_eq!(0, fix(&[], &mut lines, &[]));
+        assert_eq!(0, fix(&[], &mut lines, &[], &Settings::default()));
     }
 
     #[test]
@@ -135,7 +131,7 @@ mod tests {
             "The c key should be in uppercase",
         )];
 
-        assert_eq!(1, fix(&warnings, &mut lines, &[]));
+        assert_eq!(1, fix(&warnings, &mut lines, &[], &Settings::default()));
         assert_eq!("C=d", lines[1].raw_string);
     }
 
@@ -159,7 +155,7 @@ mod tests {
             ),
         ];
 
-        assert_eq!(2, fix(&warnings, &mut lines, &[]));
+        assert_eq!(2, fix(&warnings, &mut lines, &[], &Settings::default()));
     }
 
     #[test]
@@ -184,7 +180,7 @@ mod tests {
             ),
         ];
 
-        assert_eq!(2, fix(&warnings, &mut lines, &[]));
+        assert_eq!(2, fix(&warnings, &mut lines, &[], &Settings::default()));
         assert_eq!("A0=0", lines[0].raw_string);
         assert_eq!("A1=1", lines[1].raw_string);
         assert_eq!("A2=2", lines[2].raw_string);
@@ -214,7 +210,15 @@ mod tests {
             ),
         ];
 
-        assert_eq!(2, fix(&warnings, &mut lines, &[LintKind::DuplicatedKey]));
+        assert_eq!(
+            2,
+            fix(
+                &warnings,
+                &mut lines,
+                &[LintKind::DuplicatedKey],
+                &Settings::default()
+            )
+        );
         assert_eq!("A0=0", lines[0].raw_string);
         assert_eq!("A1=1", lines[1].raw_string);
         assert_eq!("A2=2", lines[2].raw_string);
@@ -244,7 +248,15 @@ mod tests {
             ),
         ];
 
-        assert_eq!(2, fix(&warnings, &mut lines, &[LintKind::UnorderedKey]));
+        assert_eq!(
+            2,
+            fix(
+                &warnings,
+                &mut lines,
+                &[LintKind::UnorderedKey],
+                &Settings::default()
+            )
+        );
         assert_eq!("A1=1", lines[0].raw_string);
         assert_eq!("A2=2", lines[1].raw_string);
         assert_eq!("A0=0", lines[2].raw_string);

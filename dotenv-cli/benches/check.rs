@@ -1,6 +1,7 @@
 use std::{env, fs, hint::black_box};
 
 use criterion::{Criterion, criterion_group, criterion_main};
+use dotenv_analyzer::Settings;
 #[cfg(not(windows))]
 use gag::Gag;
 use tempfile::tempdir;
@@ -26,7 +27,13 @@ pub fn check_benchmark(c: &mut Criterion) {
         #[cfg(not(windows))]
         let _print_gag = Gag::stdout().expect("disable stdout");
 
-        b.iter(|| dotenv_linter::check(black_box(&opts), black_box(&current_dir)))
+        b.iter(|| {
+            dotenv_linter::check(
+                black_box(&opts),
+                black_box(&current_dir),
+                &Settings::default(),
+            )
+        })
     });
 }
 

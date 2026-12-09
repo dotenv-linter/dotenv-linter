@@ -1,6 +1,7 @@
 use std::{env, fs, hint::black_box};
 
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
+use dotenv_analyzer::Settings;
 #[cfg(not(windows))]
 use gag::Gag;
 use tempfile::tempdir;
@@ -33,7 +34,11 @@ pub fn fix_benchmark(c: &mut Criterion) {
                     no_backup: true,
                     dry_run: false,
                 };
-                dotenv_linter::fix(black_box(&opts), black_box(&current_dir))
+                dotenv_linter::fix(
+                    black_box(&opts),
+                    black_box(&current_dir),
+                    &Settings::default(),
+                )
             },
             BatchSize::SmallInput,
         )
@@ -68,7 +73,11 @@ pub fn fix_benchmark_with_backup(c: &mut Criterion) {
                     no_backup: false,
                     dry_run: false,
                 };
-                dotenv_linter::fix(black_box(&opts), black_box(&current_dir))
+                dotenv_linter::fix(
+                    black_box(&opts),
+                    black_box(&current_dir),
+                    &Settings::default(),
+                )
             },
             BatchSize::SmallInput,
         )

@@ -1,5 +1,6 @@
 use std::{fs, path::Path};
 
+use dotenv_analyzer::Settings;
 use serde::Deserialize;
 
 use crate::Result;
@@ -32,6 +33,14 @@ struct IncorrectDelimiter {
 impl Config {
     pub(crate) fn incorrect_delimiter_extra_chars(&self) -> &[char] {
         &self.checks.incorrect_delimiter.extra_chars
+    }
+}
+
+impl<'a> From<&'a Config> for Settings<'a> {
+    fn from(config: &'a Config) -> Self {
+        Self {
+            incorrect_delimiter_extra_chars: config.incorrect_delimiter_extra_chars(),
+        }
     }
 }
 

@@ -166,11 +166,7 @@ pub fn run() -> Result<i32> {
     let cli = Cli::parse();
     let current_dir = std::env::current_dir()?;
     let config = crate::config::load(cli.config.as_deref(), &current_dir)?;
-    let settings = Settings {
-        incorrect_delimiter_extra_chars: config
-            .as_ref()
-            .map_or(&[], |config| config.incorrect_delimiter_extra_chars()),
-    };
+    let settings = config.as_ref().map(Settings::from).unwrap_or_default();
 
     if cli.plain {
         colored::control::set_override(false);
@@ -216,7 +212,7 @@ pub fn run() -> Result<i32> {
                         &settings,
                     )
                 }
-                Input::Files => crate::check_with_settings(
+                Input::Files => crate::check(
                     &CheckOptions {
                         files: files.iter().collect(),
                         ignore_checks: common.ignore_checks,
@@ -260,7 +256,7 @@ pub fn run() -> Result<i32> {
                     let content = crate::stdin::read()?;
                     crate::fix_stdin(&content, &common.ignore_checks, cli.quiet, &settings)
                 }
-                Input::Files => crate::fix_with_settings(
+                Input::Files => crate::fix(
                     &FixOptions {
                         files: files.iter().collect(),
                         ignore_checks: common.ignore_checks,
