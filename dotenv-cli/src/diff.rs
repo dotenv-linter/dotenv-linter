@@ -112,7 +112,8 @@ pub struct ExcludeFile {
 }
 
 impl ExcludeFile {
-    pub fn new(pattern: &str) -> Result<Self, ExcludeError> {
+    /// Builds a glob-pattern matcher for `[diff].exclude` entries.
+    pub fn glob(pattern: &str) -> Result<Self, ExcludeError> {
         Ok(Self {
             matcher: PathMatcher::Glob(PathPattern::new(pattern)?),
         })
@@ -233,8 +234,8 @@ mod tests {
     #[test]
     fn file_exclude_matches_relative_and_absolute_paths() {
         let current_dir = Path::new("/project");
-        let relative = ExcludeFile::new(".env.local").expect("relative path");
-        let absolute = ExcludeFile::new("/project/.env.local").expect("absolute path");
+        let relative = ExcludeFile::glob(".env.local").expect("relative path");
+        let absolute = ExcludeFile::glob("/project/.env.local").expect("absolute path");
 
         assert!(relative.matches_path(Path::new(".env.local"), current_dir));
         assert!(absolute.matches_path(Path::new(".env.local"), current_dir));
@@ -243,7 +244,7 @@ mod tests {
     #[test]
     fn file_exclude_matches_recursive_glob() {
         let current_dir = Path::new("/project");
-        let exclude = ExcludeFile::new("environments/**/.env").expect("recursive glob");
+        let exclude = ExcludeFile::glob("environments/**/.env").expect("recursive glob");
 
         assert!(exclude.matches_path(Path::new("environments/prod/.env"), current_dir));
         assert!(!exclude.matches_path(Path::new("other/prod/.env"), current_dir));
@@ -282,7 +283,7 @@ mod tests {
 
     #[test]
     fn rejects_invalid_patterns() {
-        let err = ExcludeFile::new("[").expect_err("invalid glob must fail");
+        let err = ExcludeFile::glob("[").expect_err("invalid glob must fail");
         assert!(matches!(err, ExcludeError::InvalidPathPattern { .. }));
         assert!(err.to_string().contains("invalid path pattern"));
 

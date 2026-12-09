@@ -70,7 +70,7 @@ impl TryFrom<RawDiff> for DiffConfig {
         let exclude = raw
             .exclude
             .iter()
-            .map(|path| ExcludeFile::new(path))
+            .map(|path| ExcludeFile::glob(path))
             .collect::<std::result::Result<Vec<_>, _>>()?;
         let exclude_keys = raw
             .exclude_keys
