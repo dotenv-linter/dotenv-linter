@@ -15,6 +15,7 @@ version = 1
 # extra-chars = ["."]
 extra-chars = []
 
+[diff]
 # Exclusions for the `diff` command.
 #
 # `exclude` accepts glob patterns for files to skip entirely. Plain paths
@@ -27,7 +28,6 @@ extra-chars = []
 #
 # Glob patterns:
 # exclude = [".env.*", "environments/**/.env"]
-[diff]
 exclude = []
 
 # Keys to ignore when comparing matching files. `path` is a glob, and `keys`
