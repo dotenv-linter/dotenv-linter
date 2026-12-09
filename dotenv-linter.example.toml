@@ -1,0 +1,16 @@
+# Example configuration for dotenv-linter.
+#
+# Copy this file to `dotenv-linter.toml` in the directory where you run
+# dotenv-linter. The config is read from the current directory only, unless
+# an explicit `--config PATH` is passed.
+
+# Required. The only supported version is 1.
+version = 1
+
+[checks.incorrect-delimiter]
+# Characters that are allowed in keys in addition to alphanumerics and `_`.
+# Defaults are unchanged; this list only extends them.
+#
+# The example below allows dots, for .NET log category keys such as
+# LOGGING__CONSOLE__LOGLEVEL__MICROSOFT.HOSTING.LIFETIME
+extra-chars = ["."]
