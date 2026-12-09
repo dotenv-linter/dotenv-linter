@@ -77,10 +77,7 @@ fn rejects_missing_explicit_config() {
 fn allows_extra_delimiter_chars() {
     let testdir = TestDir::new();
     testdir.create_testfile("dotenv-linter.toml", EXTRA_CHARS_CONFIG);
-    let testfile = testdir.create_testfile(
-        ".env",
-        "LOGGING__CONSOLE__LOGLEVEL__MICROSOFT.HOSTING.LIFETIME=Warning\n",
-    );
+    let testfile = testdir.create_testfile(".env", "APP.SECTION.KEY=Warning\n");
     let args = &["check", testfile.as_str()];
 
     let expected_output = check_output(&[(".env", &[])]);
@@ -109,23 +106,15 @@ fn rejects_invalid_exclude_pattern() {
 fn keeps_extra_delimiter_chars_while_fixing() {
     let testdir = TestDir::new();
     testdir.create_testfile("dotenv-linter.toml", EXTRA_CHARS_CONFIG);
-    let testfile = testdir.create_testfile(
-        ".env",
-        "LOGGING__CONSOLE__LOGLEVEL__MICROSOFT.HOSTING-LIFETIME=Warning\n",
-    );
+    let testfile = testdir.create_testfile(".env", "APP.SECTION-KEY=Warning\n");
     let expected_output = fix_output(&[(
         ".env",
-        &[
-            ".env:1 IncorrectDelimiter: The LOGGING__CONSOLE__LOGLEVEL__MICROSOFT.HOSTING-LIFETIME key has incorrect delimiter",
-        ],
+        &[".env:1 IncorrectDelimiter: The APP.SECTION-KEY key has incorrect delimiter"],
     )]);
 
     testdir.test_command_fix_success(expected_output);
 
-    assert_eq!(
-        testfile.contents().as_str(),
-        "LOGGING__CONSOLE__LOGLEVEL__MICROSOFT.HOSTING_LIFETIME=Warning\n"
-    );
+    assert_eq!(testfile.contents().as_str(), "APP.SECTION_KEY=Warning\n");
 
     testdir.close();
 }

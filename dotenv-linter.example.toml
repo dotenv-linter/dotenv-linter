@@ -11,8 +11,8 @@ version = 1
 # Characters that are allowed in keys in addition to alphanumerics and `_`.
 # Defaults are unchanged; this list only extends them.
 #
-# For example, .NET configuration keys may contain `:`:
-# extra-chars = [":"]
+# For example, to allow dots in keys:
+# extra-chars = ["."]
 extra-chars = []
 
 # Exclusions for the `diff` command.
