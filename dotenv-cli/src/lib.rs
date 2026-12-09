@@ -277,7 +277,7 @@ pub struct DiffOptions<'a> {
     pub files: Vec<&'a PathBuf>,
     pub quiet: bool,
     pub verbose: bool,
-    pub exclude: &'a [ExcludeFile],
+    pub exclude_files: &'a [ExcludeFile],
     pub exclude_keys: &'a [ExcludeKey],
 }
 
@@ -290,7 +290,7 @@ pub fn diff(opts: &DiffOptions, current_dir: &PathBuf) -> Result<usize> {
         .into_iter()
         .filter(|(file, _)| {
             !opts
-                .exclude
+                .exclude_files
                 .iter()
                 .any(|exclude| exclude.matches_path(&file.path, current_dir))
         })

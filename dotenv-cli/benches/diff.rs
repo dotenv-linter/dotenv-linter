@@ -16,7 +16,7 @@ pub fn diff_benchmark(c: &mut Criterion) {
         files: vec![&env, &env_compare],
         quiet: false,
         verbose: false,
-        exclude: &[],
+        exclude_files: &[],
         exclude_keys: &[],
     };
 

@@ -306,7 +306,7 @@ pub fn run() -> Result<i32> {
                     files: files.iter().collect(),
                     quiet: cli.quiet,
                     verbose,
-                    exclude: &excludes,
+                    exclude_files: &excludes,
                     exclude_keys: config.as_ref().map_or(&[], |config| config.exclude_keys()),
                 },
                 &current_dir,
