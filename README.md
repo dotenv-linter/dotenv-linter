@@ -169,28 +169,22 @@ Comparing .env.example
 
 #### ⚙️ Config
 
-Generate a config file for the current directory with the `init` command:
+Generate `dotenv-linter.toml` in the current directory:
 
 ```shell
 $ dotenv-linter init
-Created /project/dotenv-linter.toml
 ```
 
-The config is loaded in this order:
+The config is loaded from `--config PATH`, the `DOTENV_LINTER_CONFIG` environment variable, or `dotenv-linter.toml` in the current directory (in that order). Use `--force` to overwrite an existing file.
 
-1. the path passed with `--config PATH`
-2. the `DOTENV_LINTER_CONFIG` environment variable
-3. `dotenv-linter.toml` in the current directory
-
-If a config already exists, `init` refuses to overwrite it. Use `dotenv-linter init --force` to replace it.
-
-The config can extend the `incorrect-delimiter` check and exclude files or keys from `diff`. See [`default_config.toml`](https://github.com/dotenv-linter/dotenv-linter/blob/master/dotenv-cli/src/default_config.toml) for the generated file with comments describing every option.
+[`default_config.toml`](https://github.com/dotenv-linter/dotenv-linter/blob/master/dotenv-cli/src/default_config.toml)
 
 Other use cases you can find on the documentation site (https://dotenv-linter.github.io):
 
 - [Check](https://dotenv-linter.github.io/#/usage/check)
 - [Fix](https://dotenv-linter.github.io/#/usage/fix)
 - [Diff](https://dotenv-linter.github.io/#/usage/diff)
+- [Config](https://dotenv-linter.github.io/#/usage/config)
 
 ## 🚦 Continuous Integration
 
