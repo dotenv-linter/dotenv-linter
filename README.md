@@ -184,23 +184,7 @@ The config is loaded in this order:
 
 If a config already exists, `init` refuses to overwrite it. Use `dotenv-linter init --force` to replace it.
 
-The config can extend the `incorrect-delimiter` check and exclude files or keys from `diff`:
-
-```toml
-version = 1
-
-[checks.incorrect-delimiter]
-extra-chars = ["."]
-
-[diff]
-exclude = [".env.local"]
-
-[[diff.exclude-keys]]
-path = ".env.staging"
-keys = ["MOCK_API", "^EXCLUDED_.*$"]
-```
-
-The generated file contains comments describing every option.
+The config can extend the `incorrect-delimiter` check and exclude files or keys from `diff`. See [`default_config.toml`](https://github.com/dotenv-linter/dotenv-linter/blob/master/dotenv-cli/src/default_config.toml) for the generated file with comments describing every option.
 
 Other use cases you can find on the documentation site (https://dotenv-linter.github.io):
 
