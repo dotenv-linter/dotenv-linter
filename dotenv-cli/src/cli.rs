@@ -40,7 +40,7 @@ struct Cli {
     quiet: bool,
 
     /// Path to the config file
-    #[arg(long, global = true, value_name = "PATH")]
+    #[arg(long, global = true, value_name = "PATH", env = "DOTENV_LINTER_CONFIG")]
     config: Option<PathBuf>,
 }
 

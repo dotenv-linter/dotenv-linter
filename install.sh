@@ -102,8 +102,7 @@ main() {
 
     case $_archive_path in
         *.zip)
-            require_cmd unzip
-            unzip "${_archive_path}" -d "${_temp_dir}"
+            extract_zip "${_archive_path}" "${_temp_dir}"
             _file_name="${DOTENV_LINTER}.exe"
         ;;
         *)  require_cmd tar
@@ -232,6 +231,39 @@ verify_release_checksum() {
     fi
 
     println "Checksum verified for ${_archive_name}"
+}
+
+# Extracts a zip archive.
+#
+# Some Windows runner images no longer ship `unzip`, so fall back to PowerShell
+# and then to a zip-capable `tar` (bsdtar on macOS).
+extract_zip() {
+    _zip_archive="$1"
+    _zip_dest="$2"
+
+    if cmd_exists unzip; then
+        unzip "${_zip_archive}" -d "${_zip_dest}"
+        return 0
+    fi
+
+    if cmd_exists powershell; then
+        _zip_archive_win="${_zip_archive}"
+        _zip_dest_win="${_zip_dest}"
+        if cmd_exists cygpath; then
+            _zip_archive_win="$(cygpath -w "${_zip_archive}")"
+            _zip_dest_win="$(cygpath -w "${_zip_dest}")"
+        fi
+        powershell -NoProfile -NonInteractive -Command \
+            "Expand-Archive -LiteralPath '${_zip_archive_win}' -DestinationPath '${_zip_dest_win}' -Force"
+        return 0
+    fi
+
+    if cmd_exists tar && tar -tf "${_zip_archive}" > /dev/null 2>&1; then
+        tar -xf "${_zip_archive}" -C "${_zip_dest}"
+        return 0
+    fi
+
+    err "No zip extractor found ('unzip', PowerShell or a zip-capable 'tar' is required)."
 }
 
 require_cmd() {
