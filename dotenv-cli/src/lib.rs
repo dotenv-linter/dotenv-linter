@@ -14,6 +14,7 @@ use crate::{
 };
 
 mod fs_utils;
+mod init;
 mod stdin;
 
 pub mod cli;
