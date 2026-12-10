@@ -2,7 +2,7 @@ use std::path::Path;
 
 use crate::{Result, config::FILE_NAME};
 
-const TEMPLATE: &str = include_str!("init_template.toml");
+const DEFAULT_CONFIG: &str = include_str!("default_config.toml");
 
 /// Generates a default config in `current_dir`.
 ///
@@ -19,7 +19,7 @@ pub(crate) fn run(current_dir: &Path, force: bool, quiet: bool) -> Result<i32> {
         .into());
     }
 
-    std::fs::write(&path, TEMPLATE)
+    std::fs::write(&path, DEFAULT_CONFIG)
         .map_err(|err| format!("failed to write {}: {err}", path.display()))?;
 
     if !quiet {
@@ -37,9 +37,9 @@ mod tests {
     use crate::config;
 
     #[test]
-    fn template_is_a_valid_config() {
+    fn default_config_is_valid() {
         let dir = tempdir().expect("create tempdir");
-        std::fs::write(dir.path().join(FILE_NAME), TEMPLATE).expect("write config");
+        std::fs::write(dir.path().join(FILE_NAME), DEFAULT_CONFIG).expect("write config");
 
         config::load(None, dir.path()).expect("generated config must be valid");
     }
