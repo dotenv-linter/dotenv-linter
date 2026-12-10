@@ -184,7 +184,7 @@ Other use cases you can find on the documentation site (https://dotenv-linter.gi
 - [Check](https://dotenv-linter.github.io/#/usage/check)
 - [Fix](https://dotenv-linter.github.io/#/usage/fix)
 - [Diff](https://dotenv-linter.github.io/#/usage/diff)
-- [Config](https://dotenv-linter.github.io/#/usage/config)
+- [Init](https://dotenv-linter.github.io/#/usage/init)
 
 ## 🚦 Continuous Integration
 
