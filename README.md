@@ -167,6 +167,41 @@ Comparing .env.example
 .env.example is missing keys: FOO
 ```
 
+#### ⚙️ Config
+
+Generate a config file for the current directory with the `init` command:
+
+```shell
+$ dotenv-linter init
+Created /project/dotenv-linter.toml
+```
+
+The config is loaded in this order:
+
+1. the path passed with `--config PATH`
+2. the `DOTENV_LINTER_CONFIG` environment variable
+3. `dotenv-linter.toml` in the current directory
+
+If a config already exists, `init` refuses to overwrite it. Use `dotenv-linter init --force` to replace it.
+
+The config can extend the `incorrect-delimiter` check and exclude files or keys from `diff`:
+
+```toml
+version = 1
+
+[checks.incorrect-delimiter]
+extra-chars = ["."]
+
+[diff]
+exclude = [".env.local"]
+
+[[diff.exclude-keys]]
+path = ".env.staging"
+keys = ["MOCK_API", "^EXCLUDED_.*$"]
+```
+
+The generated file contains comments describing every option.
+
 Other use cases you can find on the documentation site (https://dotenv-linter.github.io):
 
 - [Check](https://dotenv-linter.github.io/#/usage/check)
