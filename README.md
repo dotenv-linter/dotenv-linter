@@ -169,15 +169,13 @@ Comparing .env.example
 
 #### ⚙️ Config
 
-Generate `dotenv-linter.toml` in the current directory:
+Generate [`dotenv-linter.toml`](https://github.com/dotenv-linter/dotenv-linter/blob/master/dotenv-cli/src/default_config.toml) in the current directory:
 
 ```shell
 $ dotenv-linter init
 ```
 
 The config is loaded from `--config PATH`, the `DOTENV_LINTER_CONFIG` environment variable, or `dotenv-linter.toml` in the current directory (in that order). Use `--force` to overwrite an existing file.
-
-[`default_config.toml`](https://github.com/dotenv-linter/dotenv-linter/blob/master/dotenv-cli/src/default_config.toml)
 
 Other use cases you can find on the documentation site (https://dotenv-linter.github.io):
 
