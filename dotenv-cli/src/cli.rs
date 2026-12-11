@@ -104,6 +104,12 @@ enum Command {
         #[arg(short, long)]
         verbose: bool,
     },
+    /// Generate a config file in the current directory
+    Init {
+        /// Overwrite an existing config file
+        #[arg(long)]
+        force: bool,
+    },
 }
 
 #[derive(Args)]
@@ -173,12 +179,17 @@ pub fn run() -> Result<i32> {
 
     let cli = Cli::parse();
     let current_dir = std::env::current_dir()?;
-    let config = crate::config::load(cli.config.as_deref(), &current_dir)?;
-    let settings = config.as_ref().map(Settings::from).unwrap_or_default();
 
     if cli.plain {
         colored::control::set_override(false);
     }
+
+    // `init` creates the config, so it must not require an existing one to load.
+    let config = match &cli.command {
+        Command::Init { .. } => None,
+        _ => crate::config::load(cli.config.as_deref(), &current_dir)?,
+    };
+    let settings = config.as_ref().map(Settings::from).unwrap_or_default();
 
     match cli.command {
         Command::Check {
@@ -315,6 +326,9 @@ pub fn run() -> Result<i32> {
             if total_warnings == 0 {
                 return Ok(0);
             }
+        }
+        Command::Init { force } => {
+            return crate::init::run(&current_dir, force, cli.quiet);
         }
     }
 

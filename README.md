@@ -167,11 +167,22 @@ Comparing .env.example
 .env.example is missing keys: FOO
 ```
 
+#### ⚙️ Config
+
+Generate [`dotenv-linter.toml`](https://github.com/dotenv-linter/dotenv-linter/blob/master/dotenv-cli/src/default_config.toml) in the current directory:
+
+```shell
+$ dotenv-linter init
+```
+
+The config is loaded from `--config PATH`, the `DOTENV_LINTER_CONFIG` environment variable, or `dotenv-linter.toml` in the current directory (in that order). Use `--force` to overwrite an existing file.
+
 Other use cases you can find on the documentation site (https://dotenv-linter.github.io):
 
 - [Check](https://dotenv-linter.github.io/#/usage/check)
 - [Fix](https://dotenv-linter.github.io/#/usage/fix)
 - [Diff](https://dotenv-linter.github.io/#/usage/diff)
+- [Init](https://dotenv-linter.github.io/#/usage/init)
 
 ## 🚦 Continuous Integration
 

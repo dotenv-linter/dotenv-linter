@@ -4,5 +4,6 @@ mod common;
 mod diff;
 mod fixes;
 mod flags;
+mod init;
 mod options;
 mod output;

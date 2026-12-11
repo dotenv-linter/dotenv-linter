@@ -1,8 +1,8 @@
-# Example configuration for dotenv-linter.
+# Configuration for dotenv-linter.
 #
-# Copy this file to `dotenv-linter.toml` in the directory where you run
-# dotenv-linter. The config is read from the current directory only, unless
-# an explicit `--config PATH` is passed.
+# The config is read from the current directory only, unless an explicit
+# `--config PATH` is passed or the DOTENV_LINTER_CONFIG environment variable
+# is set.
 
 # Required. The only supported version is 1.
 version = 1

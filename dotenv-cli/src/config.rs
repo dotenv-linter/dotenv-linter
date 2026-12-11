@@ -8,7 +8,7 @@ use crate::{
     diff::{ExcludeError, ExcludeFile, ExcludeKey},
 };
 
-const FILE_NAME: &str = "dotenv-linter.toml";
+pub(crate) const FILE_NAME: &str = "dotenv-linter.toml";
 const SUPPORTED_VERSION: u8 = 1;
 
 #[derive(Debug, Deserialize)]
