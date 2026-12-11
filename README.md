@@ -133,7 +133,7 @@ It can also fix the found warnings with the `fix` command:
 ```shell
 $ dotenv-linter fix .
 Fixing .env
-Original file was backed up to: ".env_1601378896"
+Original file was backed up to: ".env_1601378896.bak"
 
 .env:2 DuplicatedKey: The BAR key is duplicated
 .env:3 LowercaseKey: The foo key should be in uppercase
