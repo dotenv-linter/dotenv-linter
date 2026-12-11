@@ -205,7 +205,7 @@ the [hyperfine](https://github.com/sharkdp/hyperfine) utility:
 
 | Command                              |    Mean [ms] | Min [ms] | Max [ms] |      Relative |
 | :----------------------------------- | -----------: | -------: | -------: | ------------: |
-| `dotenv-linter/dotenv-linter .env`   |    2.7 ± 0.4 |      2.0 |      4.3 |          1.00 |
+| `dotenv-linter/dotenv-linter check .env`   |    2.7 ± 0.4 |      2.0 |      4.3 |          1.00 |
 | `wemake-services/dotenv-linter .env` | 162.6 ± 12.1 |    153.0 |    201.3 | 60.83 ± 10.20 |
 
 <details>
