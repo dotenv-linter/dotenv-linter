@@ -2,6 +2,6 @@
     name: dotenv-linter
     description: "Checks the style of Dotenv files."
     language: docker
-    entry: /dotenv-linter
+    entry: /dotenv-linter check
     types: [text]
     files: '\.env*'
