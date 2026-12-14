@@ -100,7 +100,7 @@ $ curl -sSfL https://raw.githubusercontent.com/dotenv-linter/dotenv-linter/maste
 $ curl -sSfL https://git.io/JLbXn | sh -s
 
 # Specify installation directory and version
-$ curl -sSfL https://git.io/JLbXn | sh -s -- -b usr/local/bin v2.0.0
+$ curl -sSfL https://git.io/JLbXn | sh -s -- -b usr/local/bin v4.0.0
 
 # Alpine Linux (using wget)
 $ wget -q -O - https://git.io/JLbXn | sh -s
@@ -202,7 +202,7 @@ To run `dotenv-linter` as part of a [pre-commit](https://pre-commit.com/) workfl
 repos:
     ...
       - repo: https://github.com/dotenv-linter/dotenv-linter
-      rev: 3.3.1
+      rev: v4.0.0
       hooks:
         - id: dotenv-linter
       ...
