@@ -1,7 +1,7 @@
 use std::{fs, path::Path};
 
-use dotenv_analyzer::Settings;
-use serde::Deserialize;
+use dotenv_analyzer::{LintKind, Settings};
+use serde::{Deserialize, Deserializer};
 
 use crate::{
     Result,
@@ -96,8 +96,36 @@ impl TryFrom<RawExcludeKey> for ExcludeKey {
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 struct Checks {
+    #[serde(default, deserialize_with = "deserialize_ignore_checks")]
+    ignore: Vec<LintKind>,
     #[serde(default)]
     incorrect_delimiter: IncorrectDelimiter,
+}
+
+fn deserialize_ignore_checks<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Vec<LintKind>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let names = Vec::<String>::deserialize(deserializer)?;
+
+    names
+        .into_iter()
+        .map(|name| {
+            name.parse::<LintKind>().map_err(|()| {
+                let expected = LintKind::ALL
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+
+                serde::de::Error::custom(format!(
+                    "unknown check {name:?}; expected one of: {expected}"
+                ))
+            })
+        })
+        .collect()
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -110,6 +138,10 @@ struct IncorrectDelimiter {
 impl Config {
     pub(crate) fn incorrect_delimiter_extra_chars(&self) -> &[char] {
         &self.checks.incorrect_delimiter.extra_chars
+    }
+
+    pub(crate) fn ignore_checks(&self) -> &[LintKind] {
+        &self.checks.ignore
     }
 
     pub(crate) fn exclude(&self) -> &[ExcludeFile] {
@@ -245,6 +277,54 @@ mod tests {
         let err = load(None, dir.path()).expect_err("multi-character value must fail");
 
         assert!(err.to_string().contains("invalid config"), "{err}");
+    }
+
+    #[test]
+    fn loads_ignore_checks() {
+        let dir = tempdir().expect("create tempdir");
+        write_config(
+            dir.path(),
+            "version = 1\n[checks]\nignore = [\"LowercaseKey\", \"UnorderedKey\"]\n",
+        );
+
+        let config = load(None, dir.path())
+            .expect("valid config must be allowed")
+            .expect("config must be present");
+
+        assert_eq!(
+            config.ignore_checks(),
+            &[LintKind::LowercaseKey, LintKind::UnorderedKey],
+            "ignored checks must be loaded"
+        );
+    }
+
+    #[test]
+    fn ignore_checks_are_optional() {
+        let dir = tempdir().expect("create tempdir");
+        write_config(dir.path(), "version = 1\n");
+
+        let config = load(None, dir.path())
+            .expect("valid config must be allowed")
+            .expect("config must be present");
+
+        assert!(
+            config.ignore_checks().is_empty(),
+            "ignored checks must be empty by default"
+        );
+    }
+
+    #[test]
+    fn rejects_unknown_check() {
+        let dir = tempdir().expect("create tempdir");
+        write_config(
+            dir.path(),
+            "version = 1\n[checks]\nignore = [\"FooBarLint\"]\n",
+        );
+
+        let err = load(None, dir.path()).expect_err("unknown check must fail");
+
+        assert!(err.to_string().contains("unknown check"), "{err}");
+        assert!(err.to_string().contains("FooBarLint"), "{err}");
     }
 
     #[test]

@@ -5,6 +5,7 @@ use crate::common::*;
 const VALID_CONFIG: &str = "version = 1\n";
 const EXTRA_CHARS_CONFIG: &str =
     "version = 1\n\n[checks.incorrect-delimiter]\nextra-chars = [\".\"]\n";
+const IGNORE_CHECKS_CONFIG: &str = "version = 1\n\n[checks]\nignore = [\"LowercaseKey\"]\n";
 
 #[test]
 fn accepts_valid_config() {
@@ -148,6 +149,50 @@ fn allows_extra_delimiter_chars() {
     let expected_output = check_output(&[(".env", &[])]);
 
     testdir.test_command_success_with_args(with_default_args(args), expected_output);
+}
+
+#[test]
+fn ignores_checks_from_config() {
+    let testdir = TestDir::new();
+    testdir.create_testfile("dotenv-linter.toml", IGNORE_CHECKS_CONFIG);
+    let testfile = testdir.create_testfile(".env", "foo=BAR\n");
+    let args = &["check", testfile.as_str()];
+
+    let expected_output = check_output(&[(".env", &[])]);
+
+    testdir.test_command_success_with_args(with_default_args(args), expected_output);
+}
+
+#[test]
+fn combines_config_and_cli_ignore_checks() {
+    let testdir = TestDir::new();
+    testdir.create_testfile("dotenv-linter.toml", IGNORE_CHECKS_CONFIG);
+    let testfile = testdir.create_testfile(".env", "FOO=BAR\nBAR=BAZ\n");
+    let args = &[
+        "check",
+        testfile.as_str(),
+        "--ignore-checks",
+        "UnorderedKey",
+    ];
+
+    let expected_output = check_output(&[(".env", &[])]);
+
+    testdir.test_command_success_with_args(with_default_args(args), expected_output);
+}
+
+#[test]
+fn config_ignore_checks_applies_to_fix() {
+    let testdir = TestDir::new();
+    testdir.create_testfile("dotenv-linter.toml", IGNORE_CHECKS_CONFIG);
+    let testfile = testdir.create_testfile(".env", "foo=BAR\n");
+
+    let expected_output = fix_output(&[(".env", &[])]);
+
+    testdir.test_command_fix_success(expected_output);
+
+    assert_eq!(testfile.contents().as_str(), "foo=BAR\n");
+
+    testdir.close();
 }
 
 #[test]

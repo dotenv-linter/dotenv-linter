@@ -7,6 +7,14 @@
 # Required. The only supported version is 1.
 version = 1
 
+[checks]
+# Lint checks to skip. This is the same as `--ignore-checks`; values from the
+# config and the command line are combined.
+#
+# For example, to ignore lowercase keys and key ordering:
+# ignore = ["LowercaseKey", "UnorderedKey"]
+ignore = []
+
 [checks.incorrect-delimiter]
 # Characters that are allowed in keys in addition to alphanumerics and `_`.
 # Defaults are unchanged; this list only extends them.
