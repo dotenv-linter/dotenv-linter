@@ -4,7 +4,7 @@ use clap::{Args, CommandFactory, Parser, Subcommand};
 use dotenv_analyzer::{LintKind, Settings};
 use dotenv_schema::DotEnvSchema;
 
-use crate::{CheckOptions, DiffOptions, ExcludeFile, FixOptions, Result};
+use crate::{CheckOptions, DiffOptions, ExcludeFile, FixOptions, Result, config::Config};
 
 const HELP_TEMPLATE: &str = "
 {before-help}{name} {version}
@@ -161,6 +161,14 @@ fn ensure_no_stdin(command: &str, files: &[PathBuf]) -> std::result::Result<(), 
     Ok(())
 }
 
+fn merge_ignore_checks(config: Option<&Config>, mut cli: Vec<LintKind>) -> Vec<LintKind> {
+    if let Some(config) = config {
+        cli.extend_from_slice(config.ignore_checks());
+    }
+
+    cli
+}
+
 fn usage_error(command: &str, message: impl std::fmt::Display) -> clap::Error {
     let message = message.to_string();
     let mut app = Cli::command();
@@ -220,12 +228,14 @@ pub fn run() -> Result<i32> {
                 .exit();
             }
 
+            let ignore_checks = merge_ignore_checks(config.as_ref(), common.ignore_checks);
+
             let total_warnings = match input {
                 Input::Stdin => {
                     let content = crate::stdin::read()?;
                     crate::check_stdin(
                         &content,
-                        &common.ignore_checks,
+                        &ignore_checks,
                         cli.quiet,
                         dotenv_schema.as_ref(),
                         &settings,
@@ -234,7 +244,7 @@ pub fn run() -> Result<i32> {
                 Input::Files => crate::check(
                     &CheckOptions {
                         files: files.iter().collect(),
-                        ignore_checks: common.ignore_checks,
+                        ignore_checks,
                         exclude: common.exclude.iter().collect(),
                         recursive: common.recursive,
                         quiet: cli.quiet,
@@ -270,15 +280,17 @@ pub fn run() -> Result<i32> {
                 .exit();
             }
 
+            let ignore_checks = merge_ignore_checks(config.as_ref(), common.ignore_checks);
+
             let unfixed_warnings = match input {
                 Input::Stdin => {
                     let content = crate::stdin::read()?;
-                    crate::fix_stdin(&content, &common.ignore_checks, cli.quiet, &settings)
+                    crate::fix_stdin(&content, &ignore_checks, cli.quiet, &settings)
                 }
                 Input::Files => crate::fix(
                     &FixOptions {
                         files: files.iter().collect(),
-                        ignore_checks: common.ignore_checks,
+                        ignore_checks,
                         exclude: common.exclude.iter().collect(),
                         recursive: common.recursive,
                         quiet: cli.quiet,

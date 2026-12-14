@@ -18,6 +18,8 @@ fn creates_config_in_current_directory() {
 
     let content = fs::read_to_string(config_path(&testdir)).expect("read generated config");
     assert!(content.contains("version = 1"), "{content}");
+    assert!(content.contains("[checks]"), "{content}");
+    assert!(content.contains("ignore = []"), "{content}");
 
     testdir.close();
 }
