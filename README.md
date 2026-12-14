@@ -100,7 +100,7 @@ $ curl -sSfL https://raw.githubusercontent.com/dotenv-linter/dotenv-linter/maste
 $ curl -sSfL https://git.io/JLbXn | sh -s
 
 # Specify installation directory and version
-$ curl -sSfL https://git.io/JLbXn | sh -s -- -b usr/local/bin v2.0.0
+$ curl -sSfL https://git.io/JLbXn | sh -s -- -b usr/local/bin v4.0.0
 
 # Alpine Linux (using wget)
 $ wget -q -O - https://git.io/JLbXn | sh -s
@@ -192,21 +192,8 @@ and [Circle CI](https://dotenv-linter.github.io/#/integrations/circleci).
 
 ## 💻 Pre-commit
 
-To run `dotenv-linter` as part of a [pre-commit](https://pre-commit.com/) workflow, add something like the below to the
-`repos` list in the project's `.pre-commit-config.yaml`:
-
-```yaml
-# .pre-commit-config.yaml
-
-...
-repos:
-    ...
-      - repo: https://github.com/dotenv-linter/dotenv-linter
-      rev: 3.3.1
-      hooks:
-        - id: dotenv-linter
-      ...
-```
+To run `dotenv-linter` as part of a [pre-commit](https://pre-commit.com/) workflow, see the
+[pre-commit integration](https://dotenv-linter.github.io/#/integrations/pre_commit) documentation.
 
 ## 🚧 Benchmark
 
