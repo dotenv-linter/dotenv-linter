@@ -49,6 +49,32 @@ impl std::error::Error for ExcludeError {
 #[derive(Clone, Debug)]
 struct PathPattern(Pattern);
 
+/// Returns `path` relative to `base`.
+///
+/// Both paths are expected to be absolute. `None` is returned when the paths
+/// have different roots (for example, different Windows drives).
+fn relative_path(path: &Path, base: &Path) -> Option<PathBuf> {
+    let path_components: Vec<_> = path.components().collect();
+    let base_components: Vec<_> = base.components().collect();
+    let common = path_components
+        .iter()
+        .zip(&base_components)
+        .take_while(|(path, base)| path == base)
+        .count();
+
+    if common == 0 && (path.is_absolute() || base.is_absolute()) {
+        return None;
+    }
+
+    let mut relative = PathBuf::new();
+    for _ in common..base_components.len() {
+        relative.push("..");
+    }
+    relative.extend(&path_components[common..]);
+
+    Some(relative)
+}
+
 impl PathPattern {
     fn new(pattern: &str) -> Result<Self, ExcludeError> {
         Pattern::new(pattern)
@@ -61,25 +87,31 @@ impl PathPattern {
 
     /// Checks whether the glob matches a file path.
     ///
-    /// The path is tried as given, then joined with the current directory, and
-    /// finally canonicalized. The last step handles symlinks and `..`.
-    fn matches(&self, path: &Path, current_dir: &Path) -> bool {
-        // Most config patterns are relative to the current directory.
-        if self.matches_str(path) {
-            return true;
-        }
-
-        // Also support absolute patterns and paths that only match after
-        // being joined with the current directory.
+    /// The file path is resolved relative to `base_dir`, which is the directory
+    /// the pattern is relative to. Absolute patterns are matched against the
+    /// absolute path as well.
+    fn matches(&self, path: &Path, base_dir: &Path, current_dir: &Path) -> bool {
         let absolute = current_dir.join(path);
-        if self.matches_str(&absolute) {
+
+        let matches_relative = |file: &Path, base: &Path| {
+            relative_path(file, base).is_some_and(|path| self.matches_str(&path))
+        };
+
+        if matches_relative(&absolute, base_dir) {
             return true;
         }
 
-        // Match the real path too, resolving symlinks and `..`.
-        absolute
-            .canonicalize()
-            .is_ok_and(|path| self.matches_str(&path))
+        // Also try canonical paths to resolve symlinks and `..`.
+        if let (Ok(file), Ok(base)) = (absolute.canonicalize(), base_dir.canonicalize())
+            && matches_relative(&file, &base)
+        {
+            return true;
+        }
+
+        self.matches_str(&absolute)
+            || absolute
+                .canonicalize()
+                .is_ok_and(|path| self.matches_str(&path))
     }
 
     /// Matches a path against the glob as a string.
@@ -98,14 +130,18 @@ impl PathPattern {
 
 #[derive(Clone, Debug)]
 enum PathMatcher {
-    Glob(PathPattern),
+    Glob {
+        pattern: PathPattern,
+        base_dir: PathBuf,
+    },
     Exact(PathBuf),
 }
 
 /// A path excluded from the `diff` command.
 ///
-/// Config entries are glob patterns. Entries from the command line are exact
-/// paths, and a directory also excludes everything inside it.
+/// Config entries are glob patterns resolved relative to the config file.
+/// Entries from the command line are exact paths, and a directory also
+/// excludes everything inside it.
 #[derive(Clone, Debug)]
 pub struct ExcludeFile {
     matcher: PathMatcher,
@@ -113,9 +149,12 @@ pub struct ExcludeFile {
 
 impl ExcludeFile {
     /// Builds a glob-pattern matcher for `[diff].exclude` entries.
-    pub fn glob(pattern: &str) -> Result<Self, ExcludeError> {
+    pub fn glob(pattern: &str, base_dir: &Path) -> Result<Self, ExcludeError> {
         Ok(Self {
-            matcher: PathMatcher::Glob(PathPattern::new(pattern)?),
+            matcher: PathMatcher::Glob {
+                pattern: PathPattern::new(pattern)?,
+                base_dir: base_dir.to_path_buf(),
+            },
         })
     }
 
@@ -132,7 +171,7 @@ impl ExcludeFile {
     /// Checks the path against the matcher, both as given and as an absolute path.
     pub fn matches_path(&self, path: &Path, current_dir: &Path) -> bool {
         match &self.matcher {
-            PathMatcher::Glob(pattern) => pattern.matches(path, current_dir),
+            PathMatcher::Glob { pattern, base_dir } => pattern.matches(path, base_dir, current_dir),
             PathMatcher::Exact(exact) => {
                 let absolute = current_dir.join(path);
 
@@ -153,11 +192,12 @@ impl ExcludeFile {
 #[derive(Debug)]
 pub struct ExcludeKey {
     path: PathPattern,
+    base_dir: PathBuf,
     keys: Vec<Regex>,
 }
 
 impl ExcludeKey {
-    pub fn new(path: &str, keys: &[String]) -> Result<Self, ExcludeError> {
+    pub fn new(path: &str, keys: &[String], base_dir: &Path) -> Result<Self, ExcludeError> {
         let path = PathPattern::new(path)?;
         let keys = keys
             .iter()
@@ -170,12 +210,16 @@ impl ExcludeKey {
             })
             .collect::<Result<Vec<_>, _>>()?;
 
-        Ok(Self { path, keys })
+        Ok(Self {
+            path,
+            base_dir: base_dir.to_path_buf(),
+            keys,
+        })
     }
 
     /// Checks the path against the glob, both as given and as an absolute path.
     pub fn matches_path(&self, path: &Path, current_dir: &Path) -> bool {
-        self.path.matches(path, current_dir)
+        self.path.matches(path, &self.base_dir, current_dir)
     }
 
     /// Checks the key against the configured regexes.
@@ -234,8 +278,9 @@ mod tests {
     #[test]
     fn file_exclude_matches_relative_and_absolute_paths() {
         let current_dir = Path::new("/project");
-        let relative = ExcludeFile::glob(".env.local").expect("relative path");
-        let absolute = ExcludeFile::glob("/project/.env.local").expect("absolute path");
+        let relative = ExcludeFile::glob(".env.local", current_dir).expect("relative path");
+        let absolute =
+            ExcludeFile::glob("/project/.env.local", current_dir).expect("absolute path");
 
         assert!(relative.matches_path(Path::new(".env.local"), current_dir));
         assert!(absolute.matches_path(Path::new(".env.local"), current_dir));
@@ -244,10 +289,24 @@ mod tests {
     #[test]
     fn file_exclude_matches_recursive_glob() {
         let current_dir = Path::new("/project");
-        let exclude = ExcludeFile::glob("environments/**/.env").expect("recursive glob");
+        let exclude =
+            ExcludeFile::glob("environments/**/.env", current_dir).expect("recursive glob");
 
         assert!(exclude.matches_path(Path::new("environments/prod/.env"), current_dir));
         assert!(!exclude.matches_path(Path::new("other/prod/.env"), current_dir));
+    }
+
+    #[test]
+    fn file_exclude_resolves_paths_relative_to_the_base_dir() {
+        let current_dir = Path::new("/project");
+        let base_dir = Path::new("/project/config");
+
+        let parent = ExcludeFile::glob("../.env.local", base_dir).expect("parent path");
+        assert!(parent.matches_path(Path::new(".env.local"), current_dir));
+
+        let nested = ExcludeFile::glob(".env.local", base_dir).expect("nested path");
+        assert!(!nested.matches_path(Path::new(".env.local"), current_dir));
+        assert!(nested.matches_path(Path::new("config/.env.local"), current_dir));
     }
 
     #[test]
@@ -271,8 +330,8 @@ mod tests {
     #[test]
     fn key_exclude_matches_path_and_whole_key() {
         let current_dir = Path::new("/project");
-        let exclude =
-            ExcludeKey::new(".env.staging", &keys(&["FOO", "^MOCK_.*$"])).expect("valid patterns");
+        let exclude = ExcludeKey::new(".env.staging", &keys(&["FOO", "^MOCK_.*$"]), current_dir)
+            .expect("valid patterns");
 
         assert!(exclude.matches_path(Path::new(".env.staging"), current_dir));
         assert!(!exclude.matches_path(Path::new(".env.prod"), current_dir));
@@ -283,11 +342,13 @@ mod tests {
 
     #[test]
     fn rejects_invalid_patterns() {
-        let err = ExcludeFile::glob("[").expect_err("invalid glob must fail");
+        let current_dir = Path::new("/project");
+        let err = ExcludeFile::glob("[", current_dir).expect_err("invalid glob must fail");
         assert!(matches!(err, ExcludeError::InvalidPathPattern { .. }));
         assert!(err.to_string().contains("invalid path pattern"));
 
-        let err = ExcludeKey::new(".env", &keys(&["("])).expect_err("invalid regex must fail");
+        let err = ExcludeKey::new(".env", &keys(&["("]), current_dir)
+            .expect_err("invalid regex must fail");
         assert!(matches!(err, ExcludeError::InvalidKeyPattern { .. }));
         assert!(err.to_string().contains("invalid key pattern"));
     }

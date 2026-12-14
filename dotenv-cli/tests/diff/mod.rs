@@ -125,6 +125,32 @@ fn key_patterns_match_the_whole_key() {
 }
 
 #[test]
+fn resolves_config_excludes_relative_to_the_config_file() {
+    let test_dir = TestDir::new();
+    std::fs::create_dir_all(format!("{}/config", test_dir.as_str())).expect("create config dir");
+    let config = test_dir.create_testfile(
+        "config/dotenv-linter.toml",
+        "version = 1\n\n[diff]\nexclude = [\"../.env.local\"]\n",
+    );
+    let testfile_one = test_dir.create_testfile(".env1", "FOO=abc");
+    let testfile_two = test_dir.create_testfile(".env2", "FOO=abc");
+    let testfile_local = test_dir.create_testfile(".env.local", "FOO=abc\nBAR=def");
+    let expected_output = "Comparing .env1\nComparing .env2\nNo difference found\n";
+
+    test_dir.test_command_success_with_args(
+        [
+            "diff",
+            testfile_one.as_str(),
+            testfile_two.as_str(),
+            testfile_local.as_str(),
+            "--config",
+            config.as_str(),
+        ],
+        expected_output,
+    );
+}
+
+#[test]
 fn excludes_files_with_a_glob() {
     let test_dir = TestDir::new();
     test_dir.create_testfile(
