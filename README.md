@@ -192,21 +192,8 @@ and [Circle CI](https://dotenv-linter.github.io/#/integrations/circleci).
 
 ## 💻 Pre-commit
 
-To run `dotenv-linter` as part of a [pre-commit](https://pre-commit.com/) workflow, add something like the below to the
-`repos` list in the project's `.pre-commit-config.yaml`:
-
-```yaml
-# .pre-commit-config.yaml
-
-...
-repos:
-    ...
-      - repo: https://github.com/dotenv-linter/dotenv-linter
-      rev: v4.0.0
-      hooks:
-        - id: dotenv-linter
-      ...
-```
+To run `dotenv-linter` as part of a [pre-commit](https://pre-commit.com/) workflow, see the
+[pre-commit integration](https://dotenv-linter.github.io/#/integrations/pre_commit) documentation.
 
 ## 🚧 Benchmark
 
