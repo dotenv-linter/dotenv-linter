@@ -1,4 +1,7 @@
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use dotenv_analyzer::{LintKind, Settings};
 use serde::{Deserialize, Deserializer};
@@ -11,8 +14,7 @@ use crate::{
 pub(crate) const FILE_NAME: &str = "dotenv-linter.toml";
 const SUPPORTED_VERSION: u8 = 1;
 
-#[derive(Debug, Deserialize)]
-#[serde(try_from = "RawConfig")]
+#[derive(Debug)]
 pub struct Config {
     version: u8,
     checks: Checks,
@@ -51,31 +53,31 @@ struct DiffConfig {
     exclude_keys: Vec<ExcludeKey>,
 }
 
-impl TryFrom<RawConfig> for Config {
+impl TryFrom<(RawConfig, &Path)> for Config {
     type Error = ExcludeError;
 
-    fn try_from(raw: RawConfig) -> std::result::Result<Self, Self::Error> {
+    fn try_from((raw, base_dir): (RawConfig, &Path)) -> std::result::Result<Self, Self::Error> {
         Ok(Self {
             version: raw.version,
             checks: raw.checks,
-            diff: raw.diff.try_into()?,
+            diff: (raw.diff, base_dir).try_into()?,
         })
     }
 }
 
-impl TryFrom<RawDiff> for DiffConfig {
+impl TryFrom<(RawDiff, &Path)> for DiffConfig {
     type Error = ExcludeError;
 
-    fn try_from(raw: RawDiff) -> std::result::Result<Self, Self::Error> {
+    fn try_from((raw, base_dir): (RawDiff, &Path)) -> std::result::Result<Self, Self::Error> {
         let exclude = raw
             .exclude
             .iter()
-            .map(|path| ExcludeFile::glob(path))
+            .map(|path| ExcludeFile::glob(path, base_dir))
             .collect::<std::result::Result<Vec<_>, _>>()?;
         let exclude_keys = raw
             .exclude_keys
             .into_iter()
-            .map(ExcludeKey::try_from)
+            .map(|raw| ExcludeKey::try_from((raw, base_dir)))
             .collect::<std::result::Result<Vec<_>, _>>()?;
 
         Ok(Self {
@@ -85,11 +87,11 @@ impl TryFrom<RawDiff> for DiffConfig {
     }
 }
 
-impl TryFrom<RawExcludeKey> for ExcludeKey {
+impl TryFrom<(RawExcludeKey, &Path)> for ExcludeKey {
     type Error = ExcludeError;
 
-    fn try_from(raw: RawExcludeKey) -> std::result::Result<Self, Self::Error> {
-        Self::new(&raw.path, &raw.keys)
+    fn try_from((raw, base_dir): (RawExcludeKey, &Path)) -> std::result::Result<Self, Self::Error> {
+        Self::new(&raw.path, &raw.keys, base_dir)
     }
 }
 
@@ -177,14 +179,33 @@ pub fn load(path: Option<&Path>, current_dir: &Path) -> Result<Option<Config>> {
         }
     };
 
-    load_file(&path).map(Some)
+    let base_dir = config_base_dir(&path, current_dir);
+
+    load_file(&path, &base_dir).map(Some)
 }
 
-fn load_file(path: &Path) -> Result<Config> {
+/// Returns the directory the config file paths are resolved against.
+fn config_base_dir(path: &Path, current_dir: &Path) -> PathBuf {
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => {
+            if parent.is_absolute() {
+                parent.to_path_buf()
+            } else {
+                current_dir.join(parent)
+            }
+        }
+        _ => current_dir.to_path_buf(),
+    }
+}
+
+fn load_file(path: &Path, base_dir: &Path) -> Result<Config> {
     let content = fs::read_to_string(path)
         .map_err(|err| format!("failed to read {}: {err}", path.display()))?;
 
-    let config: Config = toml::from_str(&content)
+    let raw: RawConfig = toml::from_str(&content)
+        .map_err(|err| format!("invalid config {}: {err}", path.display()))?;
+    let config: Config = (raw, base_dir)
+        .try_into()
         .map_err(|err| format!("invalid config {}: {err}", path.display()))?;
 
     match config.version {
@@ -423,6 +444,37 @@ keys = ["EXCLUDED_1", "^EXCLUDED_.*$"]
         assert!(config.exclude_keys()[0].matches_path(Path::new(".env.staging"), dir.path()));
         assert!(config.exclude_keys()[0].matches_key("EXCLUDED_1"));
         assert!(config.exclude_keys()[0].matches_key("EXCLUDED_OTHER"));
+    }
+
+    #[test]
+    fn resolves_config_paths_relative_to_the_config_file() {
+        let dir = tempdir().expect("create tempdir");
+        let config_dir = dir.path().join("config");
+        fs::create_dir(&config_dir).expect("create config dir");
+        let config_path = config_dir.join(FILE_NAME);
+        fs::write(
+            &config_path,
+            r#"version = 1
+
+[diff]
+exclude = ["../.env.local"]
+
+[[diff.exclude-keys]]
+path = "../.env.staging"
+keys = ["MOCK_API"]
+"#,
+        )
+        .expect("write config");
+
+        let config = load(Some(&config_path), dir.path())
+            .expect("valid config must be allowed")
+            .expect("config must be present");
+
+        assert!(config.exclude()[0].matches_path(Path::new(".env.local"), dir.path()));
+        assert!(!config.exclude()[0].matches_path(Path::new("config/.env.local"), dir.path()));
+
+        assert!(config.exclude_keys()[0].matches_path(Path::new(".env.staging"), dir.path()));
+        assert!(config.exclude_keys()[0].matches_key("MOCK_API"));
     }
 
     #[test]
