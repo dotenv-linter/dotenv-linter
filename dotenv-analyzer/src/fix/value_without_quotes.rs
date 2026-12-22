@@ -16,8 +16,14 @@ impl Fix for ValueWithoutQuotesFixer {
         let pure_val = format!("\"{value}\"");
 
         line.raw_string = match comment {
-            Some(comment) => format!("{}={} {}", line.get_key()?, pure_val, comment),
-            None => format!("{}={}", line.get_key()?, pure_val),
+            Some(comment) => format!(
+                "{}{}={} {}",
+                line.export_prefix(),
+                line.get_key()?,
+                pure_val,
+                comment
+            ),
+            None => format!("{}{}={}", line.export_prefix(), line.get_key()?, pure_val),
         };
 
         Some(())

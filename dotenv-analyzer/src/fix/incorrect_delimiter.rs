@@ -29,7 +29,13 @@ impl Fix for IncorrectDelimiterFixer<'_> {
             "_",
         );
 
-        line.raw_string = format!("{}{}={}", &key[..start_idx], cleaned_key, line.get_value()?);
+        line.raw_string = format!(
+            "{}{}{}={}",
+            line.export_prefix(),
+            &key[..start_idx],
+            cleaned_key,
+            line.get_value()?
+        );
 
         Some(())
     }
