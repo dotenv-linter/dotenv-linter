@@ -53,6 +53,17 @@ impl LineEntry {
             .map(|idx| &self.raw_string[(idx + 1)..])
     }
 
+    /// Returns `"export "` if the line starts with the `export` keyword, otherwise an empty string.
+    ///
+    /// Fixers that rebuild the line from its key and value use it to keep the keyword.
+    pub fn export_prefix(&self) -> &str {
+        if self.trimmed_string().starts_with("export ") {
+            "export "
+        } else {
+            ""
+        }
+    }
+
     fn trimmed_string(&self) -> &str {
         self.raw_string.trim()
     }
@@ -341,6 +352,16 @@ mod tests {
             let expected = None;
 
             assert_eq!(expected, input.get_key());
+        }
+
+        #[test]
+        fn export_prefix_test() {
+            assert_eq!(
+                "export ",
+                line_entry(1, 1, "export FOO=BAR").export_prefix()
+            );
+            assert_eq!("", line_entry(1, 1, "FOO=BAR").export_prefix());
+            assert_eq!("", line_entry(1, 1, "EXPORTED=BAR").export_prefix());
         }
 
         #[test]
