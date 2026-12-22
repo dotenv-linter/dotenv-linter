@@ -13,5 +13,5 @@
 # Environment Files
 *.env
 *.env_*
-!/dotenv-linter/tests/fixes/fixtures/*.env
+!/dotenv-cli/tests/fixes/fixtures/*.env
 !/dotenv-linter/benches/fixtures/*.env
